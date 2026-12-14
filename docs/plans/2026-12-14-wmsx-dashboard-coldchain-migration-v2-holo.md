@@ -10,12 +10,14 @@
 ```
 wmsx 6个业务库 ──(BI 定时抽取/加工)──▶ Hologres（bi_analysis）
                                           │
-funeng backend (FastAPI /api/coldchain/*) ─┤  只读查询 Holo
+funeng backend (FastAPI /api/coldchain/*) ─┤  只读查询 Holo（自有连接，非 CodeOPC MCP）
                                           │
 funeng frontend (/cold-chain 5 Tab) ◀─────┘  ECharts 渲染
 ```
 
 - **funeng 后端职责**：Holo 只读连接 + 查询接口封装（指标聚合、筛选维度下拉、明细），不代理 wmsx。
+- **Holo 连接方式**：funeng backend 用**自己的**数据源连接（新增环境变量 `HOLO_DATABASE_URL`，与现有 `DATABASE_URL`/Supabase 并列），不经 CodeOPC 的 holo MCP。funeng 已有 SQLAlchemy 2 + psycopg3，Hologres 兼容 PostgreSQL 协议，仅需在 `backend/app/database.py` 增加第二个只读 engine。
+- **注意**：浏览器无法直连 Postgres，"前端读 Holo"实际链路是 前端 → funeng `/api/coldchain/*` → Holo，前端只碰 funeng 接口。
 - **鉴权**：仅 funeng 自身登录态（现有 token 路由守卫），与 wmsx 零耦合。
 - **筛选项**：仓库/货主/渠道等下拉数据不再调 wmsx-basic，改由 Holo 维度表提供（BI 侧反向加工）。
 
@@ -54,7 +56,7 @@ funeng frontend (/cold-chain 5 Tab) ◀─────┘  ECharts 渲染
 - **S2 后端数据层**：`backend/` 新增 Holo 只读连接 + `/api/coldchain/*` 接口（metrics + dims）；表结构按 BI 落地表适配
 - **S3 逐看板实现**（每看板一个 commit）：T4 → T5 → T1 → T3 → T2（从简到难，T4 先打通前后端链路）
 - **S4 收尾**：旧 ColdChain.vue 下线；agent-lint 全绿；灰度切换
-- **并行依赖**：BI 抽数任务（见下节清单）与 S1/S2 可并行，S3 前需至少 dim 表 + T4 对应事实表就绪
+- **并行依赖**：BI 抽数任务（见下节清单）与 S1/S2 可并行；**Holo 未就绪期间**，S2 只落接口壳 + 契约模型 + mock，S3 页面用 mock 联调；Holo 落表后替换 DSN 跑真实数据核对
 
 ## 4. 给 BI 的数据源需求清单（抽取到 Holo）
 
@@ -78,6 +80,8 @@ funeng frontend (/cold-chain 5 Tab) ◀─────┘  ECharts 渲染
 
 1. **口径保真**：BI 加工的指标必须与 wmsx 线上接口结果抽样对齐（每看板抽 3 个核心数字核对），避免"看起来像但数不对"。
 2. **实时性衰减**：监控看板/拣播校原本近实时，改 Holo 后取决于抽取频率；页面保留自动刷新（间隔 ≥ 抽取周期，如 5min）。
-3. **Holo 连接**：funeng backend 需要 bi_analysis 的只读账号 + 白名单；**不要把 Holo 凭证放前端**（延续 v1 安全红线）。
+3. **Holo 连接**：funeng backend 需要 Holo 只读账号 + 网络/白名单打通，凭证走 `HOLO_DATABASE_URL` 环境变量；**不要把 Holo 凭证放前端**（延续 v1 安全红线）。
+6. **Holo 尚未就绪 → 契约先行**：§4 清单即 funeng 与 BI 之间的**数据契约**（表名/粒度/字段/更新频率）。funeng 侧按契约先定义 Pydantic 响应模型 + SQL 查询层 + 前端页面，用契约形态的 mock 数据开发联调；BI 落表后只需替换 DSN，不改代码。若 BI 最终表结构与契约有出入，以契约变更单同步修改查询层。
+7. **契约落表前不开发真实聚合 SQL**：只写接口壳 + mock，避免对着不存在的表猜字段。
 4. **功能取舍已定**：热力图库位绑定写操作不迁移；旧冷链 Mock 页整页替换。
-5. **Holo MCP 本会话未授权**：BI 落表后需开通 holo链接(bi_analysis) MCP 授权，我才能实际核表设计后端查询层。
+5. **Holo MCP 不用于本链路**：funeng 侧不依赖 CodeOPC 的 holo MCP；表结构核对以 BI 提供的 DDL/契约文档为准。
