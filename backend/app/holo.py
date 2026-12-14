@@ -9,7 +9,12 @@ import logging
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
+import os
+
 from app.config import HOLO_DATABASE_URL
+
+# BI 实际建表所在 schema（契约建议 ods_wmsx/dws_wmsx，BI 落在 public；按实际覆盖）
+HOLO_SCHEMA = os.getenv("HOLO_SCHEMA", "public")
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +91,7 @@ CONTRACT_TABLES: dict[str, tuple[str, ...]] = {
 
 def holo_health() -> dict:
     """契约体检结果：配置/连通状态 + 每张契约表的存在性与缺失字段，供 BI 对 DDL。不含任何凭证信息。"""
-    result: dict = {"configured": bool(HOLO_DATABASE_URL), "reachable": False, "error": None,
+    result: dict = {"configured": bool(HOLO_DATABASE_URL), "reachable": False, "error": None, "schema": HOLO_SCHEMA,
                     "tables": [], "missing_tables": [], "tables_with_missing_columns": []}
     engine = get_holo_engine()
     if engine is None:
@@ -96,17 +101,18 @@ def holo_health() -> dict:
     try:
         with engine.connect() as conn:
             for table, required in CONTRACT_TABLES.items():
-                schema, name = table.split(".", 1)
+                schema, name = HOLO_SCHEMA, table.split(".", 1)[1]
                 cols = [r[0] for r in conn.execute(text(
                     "SELECT column_name FROM information_schema.columns WHERE table_schema = :s AND table_name = :n ORDER BY ordinal_position"
                 ), {"s": schema, "n": name})]
+                full = f"{schema}.{name}"
                 if not cols:
-                    result["missing_tables"].append(table)
+                    result["missing_tables"].append(full)
                     continue
                 missing = [c for c in required if c not in cols]
-                result["tables"].append(table)
+                result["tables"].append(full)
                 if missing:
-                    result["tables_with_missing_columns"].append({"table": table, "missing_columns": missing})
+                    result["tables_with_missing_columns"].append({"table": full, "missing_columns": missing})
     except Exception as exc:  # noqa: BLE001
         result["error"] = f"体检查询失败: {exc.__class__.__name__}"
     return result

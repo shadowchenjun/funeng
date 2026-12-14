@@ -5,7 +5,12 @@
 from datetime import date
 from typing import Optional
 
+import json
+from decimal import Decimal
+from datetime import date as _date
+
 from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
 from app.coldchain import service
 from app.holo import holo_health
@@ -29,10 +34,25 @@ from app.coldchain.schemas import (
     ProcessOverview,
 )
 
-router = APIRouter()
 
 WH = Query(default=None, description="仓库ID（ods_bas_warehouse.id）")
 OWNER = Query(default=None, description="货主ID（ods_bas_owner.id）")
+
+
+class _DecimalSafeJSONResponse(JSONResponse):
+    """Hologres numeric → Decimal、date → iso 字符串，统一转为可 JSON 序列化类型。"""
+
+    def render(self, content) -> bytes:
+        def default(o):
+            if isinstance(o, Decimal):
+                return float(o)
+            if isinstance(o, (_date,)):
+                return o.isoformat()
+            return str(o)
+        return json.dumps(content, ensure_ascii=False, default=default, separators=(",", ":")).encode("utf-8")
+
+
+router = APIRouter(default_response_class=_DecimalSafeJSONResponse)
 
 
 def _with_source(data: dict, source: str) -> dict:
@@ -83,14 +103,14 @@ def kpi_warehouse_progress(warehouse_id: Optional[int] = WH) -> list[KpiWarehous
 @router.get("/kpi/ship-operate-duration-24h", operation_id="coldchain_kpi_duration")
 def kpi_ship_operate_duration_24h(warehouse_id: Optional[int] = WH, owner_id: Optional[int] = OWNER) -> dict:
     """24h 发运作业时长分布（按节点/小时/操作人）"""
-    rows, source = service.kpi_ship_operate_duration_24h(warehouse_id)
+    rows, source = service.kpi_ship_operate_duration_24h(warehouse_id, owner_id)
     return {"rows": rows, "source": source}
 
 
 @router.get("/kpi/picker-top5-24h", operation_id="coldchain_kpi_picker_top5")
-def kpi_picker_top5_24h(warehouse_id: Optional[int] = WH) -> dict:
+def kpi_picker_top5_24h(warehouse_id: Optional[int] = WH, owner_id: Optional[int] = OWNER) -> dict:
     """24h 拣货员效率 Top5 明细"""
-    rows, source = service.kpi_picker_top5_24h(warehouse_id)
+    rows, source = service.kpi_picker_top5_24h(warehouse_id, owner_id)
     return {"rows": rows, "source": source}
 
 
@@ -111,9 +131,10 @@ def pick_seed_wave_progress(warehouse_id: Optional[int] = WH, owner_id: Optional
 
 
 @router.get("/pick-seed/task-progress", response_model=PickSeedTaskProgress, operation_id="coldchain_pick_seed_task")
-def pick_seed_task_progress(warehouse_id: Optional[int] = WH, owner_id: Optional[int] = OWNER) -> PickSeedTaskProgress:
+def pick_seed_task_progress(warehouse_id: Optional[int] = WH, owner_id: Optional[int] = OWNER,
+                            date_from: Optional[date] = None, date_to: Optional[date] = None) -> PickSeedTaskProgress:
     """任务进度：拣货/播种 init-working-finish"""
-    data, source = service.pick_seed_task_progress(warehouse_id, owner_id, None, None)
+    data, source = service.pick_seed_task_progress(warehouse_id, owner_id, date_from, date_to)
     return PickSeedTaskProgress(**_with_source(data, source))
 
 

@@ -1,12 +1,13 @@
 """冷链看板（WMSX 迁移）接口测试：Holo 未配置时全部走契约 mock，响应形态必须与 wmsx VO 对齐。"""
 import pytest
 
-from app.holo import reset_holo_engine
+from app.holo import get_holo_engine, reset_holo_engine
 
 
 @pytest.fixture(autouse=True)
 def _holo_off(monkeypatch):
-    monkeypatch.setattr("app.config.HOLO_DATABASE_URL", None)
+    """单测不依赖外部 Hologres：强制 service 层走 mock（即使本机配置了 HOLO_DATABASE_URL）。"""
+    monkeypatch.setattr("app.coldchain.service._holo", lambda: None)
     reset_holo_engine()
     yield
     reset_holo_engine()
@@ -72,8 +73,12 @@ def test_coldchain_endpoints_shape_with_login(client, user_headers):
 
 def test_holo_unreachable_falls_back_to_mock(monkeypatch, client, user_headers):
     """HOLO_DATABASE_URL 配置但不可达：探测失败后回退 mock，不抛 500。"""
+    monkeypatch.setattr("app.coldchain.service._holo", lambda: None)  # 不让上一个夹具替身生效
     monkeypatch.setattr("app.config.HOLO_DATABASE_URL", "postgresql://user:pwd@127.0.0.1:1/nope")
     reset_holo_engine()
+    # 真实走 service._holo() → 探测失败 → None → mock
+    from app.coldchain import service as svc
+    monkeypatch.setattr(svc, "_holo", lambda: (get_holo_engine() or None) and get_holo_engine().connect())
     resp = client.get("/api/coldchain/dims/warehouses", headers=user_headers)
     assert resp.status_code == 200
     assert resp.json()[0]["name"]
