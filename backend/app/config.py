@@ -6,6 +6,15 @@
 """
 import os
 import warnings
+from pathlib import Path
+
+# 本地开发：从 backend/.env 读取（该文件已被 .gitignore 忽略，禁止提交）。
+# 生产环境（Vercel）仍以平台环境变量为准；已存在的环境变量优先于 .env。
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+except ImportError:  # python-dotenv 未安装时不影响启动
+    pass
 
 IS_PRODUCTION = os.getenv("VERCEL") == "1" or os.getenv("ENVIRONMENT", "").lower() == "production"
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./funeng.db")

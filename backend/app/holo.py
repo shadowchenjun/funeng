@@ -51,3 +51,62 @@ def reset_holo_engine() -> None:
     global _holo_engine, _holo_checked
     _holo_engine = None
     _holo_checked = False
+
+
+# ---------- 契约体检：表是否存在、契约字段是否齐全（不暴露凭证） ----------
+# 契约表 → funeng 必需字段（与 docs/plans/2026-12-14-wmsx-bi-holo-data-contract.md §3 一致）
+CONTRACT_TABLES: dict[str, tuple[str, ...]] = {
+    "ods_wmsx.ods_bas_warehouse": ("id", "warehouse_name", "warehouse_code", "is_delete"),
+    "ods_wmsx.ods_bas_owner": ("id", "owner_name", "owner_code", "is_delete"),
+    "ods_wmsx.ods_bas_customer_code": ("id", "customer_name", "customer_code", "is_delete"),
+    "ods_wmsx.ods_bas_stock_region": ("id", "warehouse_id", "region_desc", "is_delete"),
+    "ods_wmsx.ods_bas_stock_area": ("id", "warehouse_id", "stock_region_id", "area_desc", "is_delete"),
+    "ods_wmsx.ods_bas_stock_location": ("id", "warehouse_id", "stock_region_id", "stock_area_id", "location_code", "aisle_code", "line_code", "floor_code", "is_delete"),
+    "ods_wmsx.ods_doc_oub_ship_order": ("id", "warehouse_id", "owner_id", "business_id", "order_channel_id", "wave_id", "state", "storage_methods", "order_type", "expect_work_time", "is_delete"),
+    "ods_wmsx.ods_doc_oub_ship_order_item": ("id", "ship_order_id", "qty", "is_delete"),
+    "ods_wmsx.ods_doc_oub_ship_order_exception": ("id", "ship_order_id", "exception_type", "state", "is_delete"),
+    "ods_wmsx.ods_doc_oub_ship_order_intercept": ("id", "ship_order_id", "intercept_type", "intercept_state", "is_delete"),
+    "ods_wmsx.ods_doc_oub_wave": ("id", "warehouse_id", "owner_id", "pick_operate_type", "seed_operate_type", "is_delete"),
+    "ods_wmsx.ods_doc_oub_wave_opt": ("id", "wave_id", "warehouse_id", "owner_id", "node", "user_name", "qty", "opt_time", "is_delete"),
+    "ods_wmsx.ods_wms_task_header": ("id", "warehouse_id", "owner_id", "business_id", "task_type", "refer_code", "claim_by", "update_by", "update_time", "is_delete"),
+    "ods_wmsx.ods_wms_task_detail": ("id", "task_id", "fact_qty", "is_delete"),
+    "ods_wmsx.ods_doc_inv_process_plan": ("id", "warehouse_id", "owner_id", "state", "is_delete"),
+    "ods_wmsx.ods_doc_inv_process_task": ("id", "plan_id", "warehouse_id", "owner_id", "process_type", "state", "plan_qty", "process_qty", "dismounted_qty", "temperature_zone", "is_delete"),
+    "ods_wmsx.ods_doc_inv_process_task_target": ("id", "task_id", "target_qty", "is_delete"),
+    "ods_wmsx.ods_doc_inv_process_task_raw": ("id", "task_id", "raw_qty", "is_delete"),
+    "ods_wmsx.ods_doc_inv_process_operation": ("id", "task_id", "operation_user", "state", "is_delete"),
+    "ods_wmsx.ods_doc_inv_process_operation_item": ("id", "operation_id", "operate_qty", "is_delete"),
+    "ods_wmsx.ods_inv_location_pick_frequency_day": ("id", "warehouse_id", "owner_id", "location_id", "location_code", "pick_frequency", "stat_date", "is_delete"),
+    "ods_wmsx.ods_monitor_alert": ("id", "warehouse_id", "owner_id", "class_code", "class_name", "module_code", "module_name", "monitor_item_code", "monitor_item_name", "risk_level", "state", "msg", "trigger_time", "is_delete"),
+    "dws_wmsx.dws_inv_location_stock_snap": ("warehouse_id", "location_id", "owner_id", "snap_time", "qty_total"),
+    "dws_wmsx.dws_kpi_oms_pending": ("warehouse_id", "owner_id", "biz_date", "pending_order_count"),
+    "dws_wmsx.dws_kpi_oms_shortage_top10": ("warehouse_id", "owner_id", "biz_date", "rank_no", "sku_code", "sku_name", "shortage_qty"),
+}
+
+
+def holo_health() -> dict:
+    """契约体检结果：配置/连通状态 + 每张契约表的存在性与缺失字段，供 BI 对 DDL。不含任何凭证信息。"""
+    result: dict = {"configured": bool(HOLO_DATABASE_URL), "reachable": False, "error": None,
+                    "tables": [], "missing_tables": [], "tables_with_missing_columns": []}
+    engine = get_holo_engine()
+    if engine is None:
+        result["error"] = "未配置 HOLO_DATABASE_URL 或连接失败（详见服务日志）" if HOLO_DATABASE_URL else "未配置 HOLO_DATABASE_URL"
+        return result
+    result["reachable"] = True
+    try:
+        with engine.connect() as conn:
+            for table, required in CONTRACT_TABLES.items():
+                schema, name = table.split(".", 1)
+                cols = [r[0] for r in conn.execute(text(
+                    "SELECT column_name FROM information_schema.columns WHERE table_schema = :s AND table_name = :n ORDER BY ordinal_position"
+                ), {"s": schema, "n": name})]
+                if not cols:
+                    result["missing_tables"].append(table)
+                    continue
+                missing = [c for c in required if c not in cols]
+                result["tables"].append(table)
+                if missing:
+                    result["tables_with_missing_columns"].append({"table": table, "missing_columns": missing})
+    except Exception as exc:  # noqa: BLE001
+        result["error"] = f"体检查询失败: {exc.__class__.__name__}"
+    return result

@@ -8,6 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Query
 
 from app.coldchain import service
+from app.holo import holo_health
 from app.coldchain.schemas import (
     DimItem,
     KpiOmsGap,
@@ -36,6 +37,13 @@ OWNER = Query(default=None, description="货主ID（ods_bas_owner.id）")
 
 def _with_source(data: dict, source: str) -> dict:
     return {**data, "source": source}
+
+
+# ---------- 数据源体检 ----------
+@router.get("/health", operation_id="coldchain_health")
+def health() -> dict:
+    """Hologres 连接与契约表体检：表是否存在、契约字段是否缺失（不含凭证）"""
+    return holo_health()
 
 
 # ---------- 维度（筛选项由 Holo 维度表反向提供） ----------
