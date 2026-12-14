@@ -9,6 +9,9 @@ import warnings
 
 IS_PRODUCTION = os.getenv("VERCEL") == "1" or os.getenv("ENVIRONMENT", "").lower() == "production"
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./funeng.db")
+# Hologres 只读数据源（BI 抽数契约，见 docs/plans/2026-12-14-wmsx-bi-holo-data-contract.md）。
+# 未配置时冷链看板接口回退到契约形态的 mock 数据，便于 Holo 落表前并行开发。
+HOLO_DATABASE_URL = os.getenv("HOLO_DATABASE_URL")
 
 _DEV_SECRET = "funeng-dev-only-secret-key-change-me-in-prod"
 _DEV_ADMIN_SECRET = "funeng-dev-only-admin-secret-key-change-me-in-prod"

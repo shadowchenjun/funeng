@@ -7,6 +7,7 @@ from app.api.auth import get_current_user
 from app.config import CORS_ORIGINS, CORS_ORIGIN_REGEX, IS_PRODUCTION
 from app.api import auth, products, categories, dashboard, public, industry_dashboard, collection_cron
 from app.api import smart_agriculture, digital_marketing, cold_chain, supply_chain_finance, upload, users
+from app.coldchain.router import router as coldchain_dashboard_router
 from app.api.admin import router as admin_router
 from app.api.analytics_platform import router as analytics_platform_router  # Sprint 2 性能优化
 from app.models import base, admin
@@ -217,6 +218,7 @@ app.include_router(users.router, prefix="/api/users", tags=["用户管理"])
 app.include_router(smart_agriculture.router, prefix="/api/smart-agriculture", tags=["智慧农业"], dependencies=login_required)
 app.include_router(digital_marketing.router, prefix="/api/digital-marketing", tags=["数字营销"], dependencies=login_required)
 app.include_router(cold_chain.router, prefix="/api/cold-chain", tags=["数字冷链物联"], dependencies=login_required)
+app.include_router(coldchain_dashboard_router, prefix="/api/coldchain", tags=["冷链看板(WMSX迁移)"], dependencies=login_required)
 app.include_router(supply_chain_finance.router, prefix="/api/supply-chain-finance", tags=["供应链金融"], dependencies=login_required)
 app.include_router(admin_router, prefix="/api")
 app.include_router(analytics_platform_router, prefix="/api", tags=["平台分析(优化)"])  # Sprint 2
