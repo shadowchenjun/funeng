@@ -518,3 +518,15 @@ CREATE TABLE dws_wmsx.dws_kpi_oms_shortage_top10 (
 | 日期 | 版本 | 变更 | 发起 | BI 确认 |
 |---|---|---|---|---|
 | 2026-12-14 | v1.0 | 初稿 | 谷龙飞 | 待 |
+| 2026-12-14 | v1.1 | BI 已落表（schema=public，全部表已建、契约字段 100% 齐备，ODS 已有数据）。待办：①schema 变更已适配（funeng 读 HOLO_SCHEMA，默认 public）②下方「BI 待修复」5 项 | funeng | 待 |
+
+## 8. BI 待修复（funeng 实测发现，2026-12-14）
+
+| # | 问题 | 现象 | 影响 | 建议 |
+|---|---|---|---|---|
+| 1 | **加工表关联键断裂** | `ods_doc_inv_process_operation.task_id` 与 `ods_doc_inv_process_task.id` 交集为 0（task 12 万行 vs operation 29.5 万行，快照时间窗不一致）；`operation_item.operation_id→operation.id`、`task_target.task_id→task.id` 同样命中 0 | 加工看板的周趋势/加工员产能/目标品关联全部失效（现为空） | 重抽 task/task_target/operation_item，保证三张表与 operation 的外键可关联（同一调度时间窗） |
+| 2 | `ods_doc_oub_wave_opt.node` 全部为 NULL | 1313 万行 node 全空 | 打包/校验节点无法归集（24h 时长分布缺 VALIDATE 节点） | 抽取时补 node 列（源表 doc_oub_wave_opt.node） |
+| 3 | `ods_doc_inv_process_operation` 缺 `end_time` | wmsx 周趋势按 end_time 取近 7 天，funeng 暂用 create_time 近似 | 趋势口径偏差 | 补抽 end_time 列 |
+| 4 | `ods_doc_oub_ship_order` 缺 `expect_ship_time` | wmsx 仓库进度按配送日期（今日+明日），funeng 暂用 expect_work_time | 进度口径偏差 | 补抽 expect_ship_time 列 |
+| 5 | 4 张表为空 | `ods_monitor_alert`、`dws_inv_location_stock_snap`、`dws_kpi_oms_pending`、`dws_kpi_oms_shortage_top10` 均为 0 行 | 监控看板、OMS 缺口/待处理、热力图库存热力暂无数据 | 按 §1.3 频率开始灌数 |
+| 6 | `ods_bas_owner` 11855 行 | 明显多于货主数量，疑似包含历史/多仓重复 | 货主下拉偏多 | 确认过滤条件（state/is_delete/去重）|
