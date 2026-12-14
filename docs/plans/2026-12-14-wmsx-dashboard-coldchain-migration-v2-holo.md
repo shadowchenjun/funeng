@@ -55,7 +55,7 @@ funeng frontend (/cold-chain 5 Tab) ◀─────┘  ECharts 渲染
 - **S1 骨架**：`frontend/src/views/coldchain/` 五个 Tab 组件 + 容器替换 `/cold-chain`；安装 echarts；echarts 按需封装 `components/charts/`
 - **S2 后端数据层**：`backend/` 新增 Holo 只读连接 + `/api/coldchain/*` 接口（metrics + dims）；表结构按 BI 落地表适配
 - **S3 逐看板实现**（每看板一个 commit）：T4 → T5 → T1 → T3 → T2（从简到难，T4 先打通前后端链路）
-- **S4 收尾**：旧 ColdChain.vue 下线；agent-lint 全绿；灰度切换
+- **S4 收尾**（决策 2026-12-14）：旧 `ColdChain.vue`、旧接口 `/api/cold-chain/*`、`test_cold_chain.py` **全部保留不删**，仅不再挂路由；agent-lint 全绿；灰度切换
 - **并行依赖**：BI 抽数任务（见下节清单）与 S1/S2 可并行；**Holo 未就绪期间**，S2 只落接口壳 + 契约模型 + mock，S3 页面用 mock 联调；Holo 落表后替换 DSN 跑真实数据核对
 
 ## 4. 给 BI 的数据源需求清单（抽取到 Holo）
@@ -83,5 +83,5 @@ funeng frontend (/cold-chain 5 Tab) ◀─────┘  ECharts 渲染
 3. **Holo 连接**：funeng backend 需要 Holo 只读账号 + 网络/白名单打通，凭证走 `HOLO_DATABASE_URL` 环境变量；**不要把 Holo 凭证放前端**（延续 v1 安全红线）。
 6. **Holo 尚未就绪 → 契约先行**：§4 清单即 funeng 与 BI 之间的**数据契约**（表名/粒度/字段/更新频率）。funeng 侧按契约先定义 Pydantic 响应模型 + SQL 查询层 + 前端页面，用契约形态的 mock 数据开发联调；BI 落表后只需替换 DSN，不改代码。若 BI 最终表结构与契约有出入，以契约变更单同步修改查询层。
 7. **契约落表前不开发真实聚合 SQL**：只写接口壳 + mock，避免对着不存在的表猜字段。
-4. **功能取舍已定**：热力图库位绑定写操作不迁移；旧冷链 Mock 页整页替换。
+4. **功能取舍已定**：热力图库位绑定写操作不迁移；旧冷链 Mock 页整页替换（旧文件/旧接口/旧测试保留）。
 5. **Holo MCP 不用于本链路**：funeng 侧不依赖 CodeOPC 的 holo MCP；表结构核对以 BI 提供的 DDL/契约文档为准。

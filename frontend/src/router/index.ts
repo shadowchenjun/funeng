@@ -62,7 +62,8 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/cold-chain',
     name: 'ColdChain',
-    // DP-1189：冷链物流模块由 WMSX 看板管理 5 菜单迁移重建；旧 Mock 页 views/ColdChain.vue 待 S4 下线
+    // DP-1189：冷链物流模块由 WMSX 看板管理 5 菜单迁移重建（方案 v2 整页替换）。
+    // 旧 Mock 页 views/ColdChain.vue、旧接口 /api/cold-chain/* 及其测试按决策保留，不再挂路由。
     component: () => import('../views/coldchain/index.vue'),
     meta: { requiresAuth: true }
   },
