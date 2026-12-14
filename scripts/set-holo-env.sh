@@ -5,7 +5,7 @@ set -euo pipefail
 
 ENV_FILE="$(cd "$(dirname "$0")/.." && pwd)/backend/.env"
 
-echo "配置 Hologres 连接（写入 $ENV_FILE，不会提交到 git）"
+echo "配置 Hologres 连接（写入 ${ENV_FILE}，不会提交到 git）"
 read -r -p "地址 Host（如 xxx.hologres.aliyuncs.com）: " HOST
 read -r -p "端口 Port（默认 80）: " PORT
 PORT="${PORT:-80}"
@@ -22,8 +22,8 @@ umask 077
 {
   echo "# Hologres 只读数据源（由 scripts/set-holo-env.sh 生成，勿提交）"
   echo "HOLO_DATABASE_URL=postgresql+psycopg://${USER_}:${ENC_PASS}@${HOST}:${PORT}/${DBNAME}"
-} > "$ENV_FILE"
+} > "${ENV_FILE}"
 unset PASS ENC_PASS
 
-echo "已写入 $ENV_FILE："
-sed -E 's#(://[^:]+:)[^@]+@#\1******@#' "$ENV_FILE"
+echo "已写入 ${ENV_FILE}："
+sed -E 's#(://[^:]+:)[^@]+@#\1******@#' "${ENV_FILE}"
