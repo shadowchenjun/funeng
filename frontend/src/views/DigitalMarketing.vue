@@ -3,6 +3,10 @@
     <PageHeader title="数字营销" subtitle="数据驱动 · 精准触达 · 高效转化" />
 
     <ModuleNav v-model="activeTab" :groups="navGroups" aria-label="数字营销功能导航" />
+    <div class="source-row">
+      <DataSourceTag :source="dataSource" />
+      <span v-if="dataSource === 'holo'" class="source-hint">会员/营销活动为本地演示数据（CRM 营销表暂无权限）</span>
+    </div>
 
     <!-- 数据概览 -->
     <div v-show="activeTab === 'stats'">
@@ -18,7 +22,30 @@
         />
       </div>
 
-      <SectionCard title="渠道概览" :icon="ChatDotRound">
+      <div v-if="dataSource === 'holo'" class="coupon-grid">
+        <StatCard :value="formatMoney(holo.coupon.amount)" title="近30天优惠券核销金额" type="warning" :icon="Ticket" />
+        <StatCard :value="formatNumber(holo.coupon.orders)" title="用券订单数" type="success" :icon="Tickets" />
+        <StatCard :value="formatNumber(holo.promotions.reduce((a, b) => a + b.value, 0))" title="促销命中订单数" type="primary" :icon="Present" />
+      </div>
+
+      <div v-if="dataSource === 'holo'" class="grid-2">
+        <SectionCard title="近 30 天销售趋势" :icon="TrendCharts">
+          <BaseChart :option="trendOption" height="300px" />
+        </SectionCard>
+        <SectionCard title="品类销售 Top10" :icon="Goods">
+          <BaseChart :option="categoryOption" height="300px" />
+        </SectionCard>
+      </div>
+      <div v-if="dataSource === 'holo'" class="grid-2">
+        <SectionCard title="地区销售 Top8" :icon="Location">
+          <BaseChart :option="regionOption" height="280px" />
+        </SectionCard>
+        <SectionCard title="促销命中分布（按促销类型）" :icon="Present">
+          <BaseChart :option="promoOption" height="280px" />
+        </SectionCard>
+      </div>
+
+      <SectionCard :title="dataSource === 'holo' ? '销售渠道概览（近30天）' : '渠道概览'" :icon="ChatDotRound">
         <div class="tile-grid">
           <div v-for="ch in channelCards.slice(0, 3)" :key="ch.name" class="tile channel-tile">
             <span class="channel-icon"><el-icon :size="22"><component :is="ch.icon" /></el-icon></span>
@@ -238,8 +265,13 @@ import {
   ChatDotRound, DataAnalysis, Message, Money, Plus, Present, ShoppingCart, TrendCharts, User, UserFilled, VideoCamera, View
 } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
+import { Goods, Location, Ticket, Tickets } from '@element-plus/icons-vue'
 import type { ModuleNavGroup } from '../components/ui/ModuleNav.vue'
 import axios from 'axios'
+import type { EChartsOption } from 'echarts'
+import BaseChart from '@/components/charts/BaseChart.vue'
+import DataSourceTag from '@/views/coldchain/DataSourceTag.vue'
+import { CHART, THEME } from '@/utils/echarts'
 import { formatMoneyExact as formatMoney } from '../utils/format'
 
 const activeTab = ref('stats')
@@ -320,13 +352,32 @@ const marketingStats = ref<MarketingStat[]>([
   { title: '新增会员', value: '--', trend: 0, type: 'primary', icon: UserFilled }
 ])
 
+type HoloChannel = { name: string; sales: number; orders: number; customers: number; new_customers: number }
+type HoloTrend = { date: string; sales: number; orders: number; new_customers: number; coupon_amt: number }
+type HoloNameValue = { name: string; value: number }
+const dataSource = ref<'mock' | 'holo' | null>(null)
+const holo = reactive<{ today: Record<string, number>; yesterday: Record<string, number>; trend: HoloTrend[]; channels: HoloChannel[]; categories: HoloNameValue[]; regions: HoloNameValue[]; promotions: HoloNameValue[]; coupon: { batches: number; orders: number; amount: number } }>({
+  today: {}, yesterday: {}, trend: [], channels: [], categories: [], regions: [], promotions: [], coupon: { batches: 0, orders: 0, amount: 0 }
+})
+
+const pct = (cur: number, prev: number) => (prev ? Math.round(((cur - prev) / prev) * 1000) / 10 : 0)
+
 const channelStats = reactive({
   liveSessions: 0, liveSales: 0, followers: 0, newFollowers: 0,
   products: 0, pendingOrders: 0, pushSent: 0, pushOpenRate: 0
 })
 
 // 渠道卡片：概览页取前 3 个渠道的摘要（rows），渠道页展示全部 4 个（detail）
-const channelCards = computed(() => [
+const CHANNEL_ICONS = [ShoppingCart, VideoCamera, ChatDotRound, Message]
+const realChannelCards = computed(() => holo.channels.map((ch, i) => ({
+  name: ch.name, icon: CHANNEL_ICONS[i % CHANNEL_ICONS.length],
+  rows: [{ label: '销售额', value: formatMoney(ch.sales) }, { label: '订单', value: formatNumber(ch.orders) }],
+  detail: [
+    { label: '销售额', value: formatMoney(ch.sales) }, { label: '订单数', value: formatNumber(ch.orders) },
+    { label: '客户数', value: formatNumber(ch.customers) }, { label: '新客', value: formatNumber(ch.new_customers) }
+  ]
+})))
+const demoChannelCards = computed(() => [
   {
     name: '直播带货', icon: VideoCamera,
     rows: [{ label: '直播', value: channelStats.liveSessions }, { label: '销售额', value: formatMoney(channelStats.liveSales) }],
@@ -348,8 +399,55 @@ const channelCards = computed(() => [
     detail: [{ label: '发送', value: formatNumber(channelStats.pushSent) }, { label: '打开率', value: `${channelStats.pushOpenRate}%` }]
   }
 ])
+const channelCards = computed(() => (dataSource.value === 'holo' ? realChannelCards.value : demoChannelCards.value))
+
+const axisText = { axisLabel: { color: CHART.text } }
+const valueAxis = { type: 'value' as const, splitLine: { lineStyle: { color: CHART.split } } }
+const hBar = (rows: HoloNameValue[], color: string): EChartsOption => ({
+  tooltip: { trigger: 'axis' },
+  grid: { left: 90, right: 40, top: 10, bottom: 20 },
+  xAxis: { ...valueAxis },
+  yAxis: { type: 'category', data: rows.map((r) => r.name).reverse(), ...axisText },
+  series: [{ type: 'bar', data: rows.map((r) => r.value).reverse(), itemStyle: { color }, barWidth: 14, label: { show: true, position: 'right', formatter: (p: unknown) => formatMoney((p as { value: number }).value) } }]
+})
+const trendOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'axis' },
+  legend: { top: 0, textStyle: { color: CHART.text } },
+  grid: { left: 70, right: 60, top: 40, bottom: 30 },
+  xAxis: { type: 'category', data: holo.trend.map((t) => t.date.slice(5)), ...axisText },
+  yAxis: [valueAxis, { ...valueAxis }],
+  series: [
+    { name: '销售额', type: 'bar', data: holo.trend.map((t) => t.sales), itemStyle: { color: THEME.primary } },
+    { name: '订单数', type: 'line', yAxisIndex: 1, smooth: true, data: holo.trend.map((t) => t.orders), itemStyle: { color: THEME.warning } }
+  ]
+}))
+const categoryOption = computed<EChartsOption>(() => hBar(holo.categories, THEME.success))
+const regionOption = computed<EChartsOption>(() => hBar(holo.regions, THEME.info))
+const promoOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'item' },
+  legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: CHART.text } },
+  series: [{ type: 'pie', radius: ['40%', '70%'], center: ['40%', '50%'], data: holo.promotions, label: { show: false } }]
+}))
 
 const loadAnalytics = async () => {
+  // 优先 Hologres 真实数据（销售明细 + 促销命中）；不可用时回退本地演示数据
+  try {
+    const h = await axios.get('/api/digital-marketing/holo/overview', { params: { days: 30 } })
+    if (h.data?.source === 'holo') {
+      Object.assign(holo, h.data)
+      const t = h.data.today as Record<string, number>, y = h.data.yesterday as Record<string, number>
+      marketingStats.value = [
+        { title: '今日销售额', value: formatMoney(t.sales), trend: pct(t.sales, y.sales), type: 'primary', icon: Money },
+        { title: '今日订单数', value: formatNumber(t.orders), trend: pct(t.orders, y.orders), type: 'primary', icon: Tickets },
+        { title: '今日购买客户', value: formatNumber(t.customers), trend: pct(t.customers, y.customers), type: 'primary', icon: User },
+        { title: '今日新客', value: formatNumber(t.new_customers), trend: pct(t.new_customers, y.new_customers), type: 'primary', icon: UserFilled }
+      ]
+      dataSource.value = 'holo'
+      return
+    }
+  } catch (e) {
+    console.warn('Hologres 营销数据不可用，回退本地数据', e)
+  }
   try {
     const res = await axios.get('/api/digital-marketing/analytics')
     const t = res.data.today || {}
@@ -360,6 +458,7 @@ const loadAnalytics = async () => {
       { title: '转化率', value: `${t.conversion_rate || 0}%`, trend: t.conversion_trend || 0, type: 'primary', icon: TrendCharts },
       { title: '新增会员', value: formatNumber(t.new_members), trend: t.new_members_trend || 0, type: 'primary', icon: UserFilled }
     ]
+    dataSource.value = 'mock'
     Object.assign(channelStats, {
       liveSessions: ch.live?.sessions || 0,
       liveSales: ch.live?.sales || 0,
@@ -608,4 +707,9 @@ onMounted(() => {
   font-size: var(--font-xs);
   color: var(--text-tertiary);
 }
+.source-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.source-hint { font-size: 12px; color: var(--el-text-color-secondary); }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.coupon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 960px) { .grid-2, .coupon-grid { grid-template-columns: 1fr; } }
 </style>
