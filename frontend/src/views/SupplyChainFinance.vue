@@ -68,7 +68,7 @@
                 v-if="['未到期', '即将到期'].includes(row.status) && !row.financing_order_id"
                 type="primary"
                 link
-                @click="showTransferDialog(row)"
+                @click="showTransferDialog(row as Receivable)"
               >转让</el-button>
               <el-button type="primary" link>详情</el-button>
               <el-button type="primary" link>催收</el-button>

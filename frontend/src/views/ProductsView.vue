@@ -64,8 +64,8 @@
           <el-table-column label="操作" width="130" fixed="right">
             <template #default="{ row }">
               <template v-if="isAdmin">
-                <el-button type="primary" link @click="editProduct(row)">编辑</el-button>
-                <el-button type="danger" link @click="deleteProduct(row)">删除</el-button>
+                <el-button type="primary" link @click="editProduct(row as Product)">编辑</el-button>
+                <el-button type="danger" link @click="deleteProduct(row as Product)">删除</el-button>
               </template>
               <span v-else class="no-permission">-</span>
             </template>

@@ -72,7 +72,7 @@
                 active-text="启用"
                 inactive-text="禁用"
                 :disabled="row.id === currentUserId"
-                @change="handleStatusChange(row)"
+                @change="handleStatusChange(row as UserRow)"
               />
             </template>
           </el-table-column>
