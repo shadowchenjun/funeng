@@ -3,10 +3,6 @@
     <PageHeader title="数字营销" subtitle="数据驱动 · 精准触达 · 高效转化" />
 
     <ModuleNav v-model="activeTab" :groups="navGroups" aria-label="数字营销功能导航" />
-    <div class="source-row">
-      <DataSourceTag :source="dataSource" />
-      <span v-if="crm.source === 'holo'" class="source-hint">CRM 触达表（电话/企微）数据截至 2026-10，近 30 天为 0 属数据源停更</span>
-    </div>
 
     <!-- 数据概览 -->
     <div v-show="activeTab === 'stats'">
@@ -316,7 +312,6 @@ import type { ModuleNavGroup } from '../components/ui/ModuleNav.vue'
 import axios from 'axios'
 import type { EChartsOption } from 'echarts'
 import BaseChart from '@/components/charts/BaseChart.vue'
-import DataSourceTag from '@/views/coldchain/DataSourceTag.vue'
 import { CHART, THEME } from '@/utils/echarts'
 import { formatMoneyExact as formatMoney } from '../utils/format'
 
@@ -804,8 +799,6 @@ onMounted(() => {
   font-size: var(--font-xs);
   color: var(--text-tertiary);
 }
-.source-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.source-hint { font-size: 12px; color: var(--el-text-color-secondary); }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .coupon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 960px) { .grid-2, .coupon-grid { grid-template-columns: 1fr; } }

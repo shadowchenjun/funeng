@@ -19,7 +19,6 @@
       <el-button type="primary" :icon="Search" @click="emit('search')">查询</el-button>
       <slot name="actions" />
     </el-form-item>
-    <DataSourceTag v-if="source" :source="source" class="filter-source" />
   </el-form>
 </template>
 
@@ -29,7 +28,6 @@ import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { coldchainApi, type DashboardFilter, type DimItem } from '@/api/coldchain'
 import { getErrorMessage } from '@/utils/error'
-import DataSourceTag from './DataSourceTag.vue'
 
 /** 看板通用筛选条：仓库/货主下拉来自 Holo 维度表（ods_bas_warehouse / ods_bas_owner） */
 const props = withDefaults(defineProps<{
@@ -68,9 +66,5 @@ onMounted(async () => {
 <style scoped>
 .filter-bar {
   margin-bottom: 4px;
-}
-.filter-source {
-  margin-left: 12px;
-  vertical-align: middle;
 }
 </style>

@@ -1,6 +1,6 @@
 <template>
   <div class="page-container">
-    <PageHeader title="冷链物流" subtitle="仓储作业看板 · 数据源 Hologres" />
+    <PageHeader title="冷链物流" subtitle="仓储作业看板" />
 
     <ModuleNav v-model="activeTab" :groups="navGroups" aria-label="冷链看板导航" />
 
