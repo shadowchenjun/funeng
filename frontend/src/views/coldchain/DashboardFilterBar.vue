@@ -1,7 +1,7 @@
 <template>
   <el-form :inline="true" class="filter-bar" size="default">
     <el-form-item label="仓库">
-      <el-select v-model="filter.warehouse_id" placeholder="全部仓库" clearable filterable style="width: 200px">
+      <el-select v-model="filter.warehouse_id" placeholder="全部仓库" clearable filterable style="width: 200px" @change="onWarehouseChange">
         <el-option v-for="w in warehouses" :key="w.id" :label="w.name" :value="w.id" />
       </el-select>
     </el-form-item>
@@ -32,7 +32,7 @@ import { getErrorMessage } from '@/utils/error'
 import DataSourceTag from './DataSourceTag.vue'
 
 /** 看板通用筛选条：仓库/货主下拉来自 Holo 维度表（ods_bas_warehouse / ods_bas_owner） */
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   filter: DashboardFilter
   withDate?: boolean
   source?: 'mock' | 'holo' | null
@@ -43,11 +43,22 @@ const emit = defineEmits<{ search: [] }>()
 const warehouses = ref<DimItem[]>([])
 const owners = ref<DimItem[]>([])
 
+/** 货主随仓库联动：只列出该仓库近 30 天有业务的启用货主（wmsx 货主按仓库授权） */
+async function loadOwners() {
+  owners.value = await coldchainApi.dims.owners(props.filter.warehouse_id)
+  if (props.filter.owner_id != null && !owners.value.some(o => o.id === props.filter.owner_id)) {
+    props.filter.owner_id = null
+  }
+}
+
+function onWarehouseChange() {
+  loadOwners().catch((e) => ElMessage.error(getErrorMessage(e, '加载货主失败')))
+}
+
 onMounted(async () => {
   try {
-    const [w, o] = await Promise.all([coldchainApi.dims.warehouses(), coldchainApi.dims.owners()])
-    warehouses.value = w
-    owners.value = o
+    warehouses.value = await coldchainApi.dims.warehouses()
+    await loadOwners()
   } catch (e) {
     ElMessage.error(getErrorMessage(e, '加载筛选项失败'))
   }

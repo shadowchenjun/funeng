@@ -138,7 +138,7 @@ const get = <T>(url: string, params?: Record<string, unknown>) => axios.get<T>(u
 export const coldchainApi = {
   dims: {
     warehouses: () => get<DimItem[]>(`${BASE}/dims/warehouses`).then(r => r.data),
-    owners: () => get<DimItem[]>(`${BASE}/dims/owners`).then(r => r.data),
+    owners: (warehouseId: number | null = null) => get<DimItem[]>(`${BASE}/dims/owners`, { warehouse_id: warehouseId }).then(r => r.data),
     channels: () => get<DimItem[]>(`${BASE}/dims/channels`).then(r => r.data)
   },
   kpi: {

@@ -63,12 +63,19 @@ def warehouses() -> list[dict[str, Any]]:
         conn.close()
 
 
-def owners() -> list[dict[str, Any]]:
+def owners(warehouse_id: Optional[int] = None) -> list[dict[str, Any]]:
+    """货主下拉：仅启用(state=1)；指定仓库时只返回该仓库近 30 天有发运单的货主（wmsx 货主按仓库授权，契约无授权关系表，以业务数据反推）。"""
     conn = _holo()
     if conn is None:
         return mock.owners()
+    flt = " AND state = 1"
+    p: dict[str, Any] = {}
+    if warehouse_id is not None:
+        p["w"] = warehouse_id
+        flt += """ AND id IN (SELECT DISTINCT owner_id FROM {T('ods_wmsx.ods_doc_oub_ship_order')}
+                            WHERE warehouse_id = :w AND is_delete = 0 AND expect_work_time >= CURRENT_DATE - INTERVAL '30 day')"""
     try:
-        rows = _run(conn, f"SELECT id, owner_name AS name, owner_code AS code FROM {T('ods_bas_owner')} WHERE is_delete = 0 ORDER BY id", {})
+        rows = _run(conn, f"SELECT id, owner_name AS name, owner_code AS code FROM {T('ods_wmsx.ods_bas_owner')} WHERE is_delete = 0{flt} ORDER BY name", p)
         return rows or mock.owners()
     except Exception as exc:  # noqa: BLE001
         _fallback("owners", exc)

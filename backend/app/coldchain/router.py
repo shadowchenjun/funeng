@@ -74,9 +74,9 @@ def list_warehouses() -> list[DimItem]:
 
 
 @router.get("/dims/owners", response_model=list[DimItem], operation_id="coldchain_owners")
-def list_owners() -> list[DimItem]:
-    """货主下拉"""
-    return [DimItem(**r) for r in service.owners()]
+def list_owners(warehouse_id: Optional[int] = WH) -> list[DimItem]:
+    """货主下拉（仅启用；传仓库时只返回该仓库近 30 天有业务的货主）"""
+    return [DimItem(**r) for r in service.owners(warehouse_id)]
 
 
 @router.get("/dims/channels", response_model=list[DimItem], operation_id="coldchain_channels")

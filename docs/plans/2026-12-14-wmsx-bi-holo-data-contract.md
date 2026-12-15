@@ -518,6 +518,7 @@ CREATE TABLE dws_wmsx.dws_kpi_oms_shortage_top10 (
 | 日期 | 版本 | 变更 | 发起 | BI 确认 |
 |---|---|---|---|---|
 | 2026-12-14 | v1.0 | 初稿 | 谷龙飞 | 待 |
+| 2026-12-15 | v1.2 | 复查：6 项待修复均未处理（ODS 增量正常）；#6 货主表核实为业务全量非重复，funeng 侧已自行过滤 | funeng | 待 |
 | 2026-12-14 | v1.1 | BI 已落表（schema=public，全部表已建、契约字段 100% 齐备，ODS 已有数据）。待办：①schema 变更已适配（funeng 读 HOLO_SCHEMA，默认 public）②下方「BI 待修复」5 项 | funeng | 待 |
 
 ## 8. BI 待修复（funeng 实测发现，2026-12-14）
@@ -529,4 +530,4 @@ CREATE TABLE dws_wmsx.dws_kpi_oms_shortage_top10 (
 | 3 | `ods_doc_inv_process_operation` 缺 `end_time` | wmsx 周趋势按 end_time 取近 7 天，funeng 暂用 create_time 近似 | 趋势口径偏差 | 补抽 end_time 列 |
 | 4 | `ods_doc_oub_ship_order` 缺 `expect_ship_time` | wmsx 仓库进度按配送日期（今日+明日），funeng 暂用 expect_work_time | 进度口径偏差 | 补抽 expect_ship_time 列 |
 | 5 | 4 张表为空 | `ods_monitor_alert`、`dws_inv_location_stock_snap`、`dws_kpi_oms_pending`、`dws_kpi_oms_shortage_top10` 均为 0 行 | 监控看板、OMS 缺口/待处理、热力图库存热力暂无数据 | 按 §1.3 频率开始灌数 |
-| 6 | `ods_bas_owner` 11855 行 | 明显多于货主数量，疑似包含历史/多仓重复 | 货主下拉偏多 | 确认过滤条件（state/is_delete/去重）|
+| 6 | `ods_bas_owner` 11859 行 | **已核实非抽数重复**：id/owner_code 均唯一；是全量货主主数据（启用 7292 / 停用 4564 / state=2 3 条），其中 98 个名称重复属业务侧同名多账号（如「力天諾信有限公司（无效）」×10）。发运单实际只涉及 190 个货主 | 货主下拉过长 | funeng 已改为：只取 state=1，并按所选仓库近 30 天有发运单的货主过滤。**可选**：BI 补抽货主-仓库授权关系表（bas_warehouse_owner）可完全对齐 wmsx 下拉逻辑 |
