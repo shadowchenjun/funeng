@@ -175,8 +175,8 @@ class MonitorSummary(DataSource):
 
 
 class MonitorModuleStat(BaseModel):
-    class_code: str
-    class_name: str
+    class_code: Optional[str] = None
+    class_name: Optional[str] = None
     module_code: Optional[str] = None
     module_name: Optional[str] = None
     monitor_item_code: Optional[str] = None

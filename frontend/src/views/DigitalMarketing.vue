@@ -5,7 +5,7 @@
     <ModuleNav v-model="activeTab" :groups="navGroups" aria-label="数字营销功能导航" />
     <div class="source-row">
       <DataSourceTag :source="dataSource" />
-      <span v-if="dataSource === 'holo'" class="source-hint">会员/营销活动为本地演示数据（CRM 营销表暂无权限）</span>
+      <span v-if="crm.source === 'holo'" class="source-hint">CRM 触达表（电话/企微）数据截至 2026-10，近 30 天为 0 属数据源停更</span>
     </div>
 
     <!-- 数据概览 -->
@@ -62,7 +62,29 @@
 
     <!-- 会员管理 -->
     <div v-show="activeTab === 'member'">
-      <SectionCard title="会员管理" :icon="User">
+      <template v-if="crm.source === 'holo'">
+        <div class="stat-grid">
+          <StatCard :value="formatNumber(crm.members.total)" title="注册会员总数" :icon="User" />
+          <StatCard :value="formatNumber(crm.members.active)" title="有效会员" type="success" :icon="CircleCheck" />
+          <StatCard :value="formatNumber(crm.members.new_30d)" title="近30天新注册" type="primary" :icon="UserFilled" />
+          <StatCard :value="formatNumber(crm.members.active_30d)" title="近30天活跃（有登录）" type="warning" :icon="View" />
+        </div>
+        <div class="grid-2">
+          <SectionCard title="近30天新注册趋势" :icon="TrendCharts">
+            <BaseChart :option="memberTrendOption" height="280px" />
+          </SectionCard>
+          <SectionCard title="会员等级分布" :icon="Medal">
+            <BaseChart :option="memberRankOption" height="280px" />
+          </SectionCard>
+        </div>
+        <SectionCard title="触达分析（近30天，按渠道）" :icon="Promotion">
+          <div class="stat-grid">
+            <StatCard v-for="ch in crm.reach" :key="ch.name" :value="formatNumber(ch.orders)" :title="ch.name" type="primary" :icon="Promotion" />
+          </div>
+          <BaseChart :option="reachTrendOption" height="300px" />
+        </SectionCard>
+      </template>
+      <SectionCard title="会员管理（演示数据，CRUD 走本地库）" :icon="User">
         <template #extra>
           <el-button type="primary" :icon="Plus" @click="showMemberDialog()">添加会员</el-button>
         </template>
@@ -93,7 +115,31 @@
 
     <!-- 营销活动 -->
     <div v-show="activeTab === 'campaign'">
-      <SectionCard title="营销活动" :icon="Present">
+      <template v-if="crm.source === 'holo'">
+        <div class="grid-2">
+          <SectionCard title="近30天营销活动类型" :icon="PieChart">
+            <BaseChart :option="campaignTypeOption" height="280px" />
+          </SectionCard>
+          <SectionCard title="触达量汇总（近30天）" :icon="Promotion">
+            <BaseChart :option="reachBarOption" height="280px" />
+          </SectionCard>
+        </div>
+        <SectionCard title="最近营销活动（CRM 实时）" :icon="Present">
+          <el-table :data="crm.campaigns" size="small" stripe max-height="420">
+            <el-table-column prop="createdate" label="创建时间" width="150" />
+            <el-table-column prop="title" label="活动名称" show-overflow-tooltip />
+            <el-table-column prop="marketingtype" label="类型" width="100" />
+            <el-table-column prop="datastatus" label="数据状态" width="110" />
+            <el-table-column label="客户数" width="90"><template #default="{ row }">{{ formatNumber(row.customercount) }}</template></el-table-column>
+            <el-table-column label="推送" width="90"><template #default="{ row }">{{ formatNumber(row.pushcount) }}</template></el-table-column>
+            <el-table-column label="企微" width="90"><template #default="{ row }">{{ formatNumber(row.weixincount) }}</template></el-table-column>
+            <el-table-column label="短信号" width="90"><template #default="{ row }">{{ formatNumber(row.phonecount) }}</template></el-table-column>
+            <el-table-column prop="createusername" label="创建人" width="100" />
+            <el-table-column label="关联订单" width="100"><template #default="{ row }">{{ formatNumber(row.totalso) }}</template></el-table-column>
+          </el-table>
+        </SectionCard>
+      </template>
+      <SectionCard title="营销活动（演示数据，CRUD 走本地库）" :icon="Present">
         <template #extra>
           <el-button type="primary" :icon="Plus" @click="showCampaignDialog()">创建活动</el-button>
         </template>
@@ -265,7 +311,7 @@ import {
   ChatDotRound, DataAnalysis, Message, Money, Plus, Present, ShoppingCart, TrendCharts, User, UserFilled, VideoCamera, View
 } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
-import { Goods, Location, Ticket, Tickets } from '@element-plus/icons-vue'
+import { CircleCheck, Goods, Location, Medal, PieChart, Promotion, Ticket, Tickets } from '@element-plus/icons-vue'
 import type { ModuleNavGroup } from '../components/ui/ModuleNav.vue'
 import axios from 'axios'
 import type { EChartsOption } from 'echarts'
@@ -356,6 +402,12 @@ type HoloChannel = { name: string; sales: number; orders: number; customers: num
 type HoloTrend = { date: string; sales: number; orders: number; new_customers: number; coupon_amt: number }
 type HoloNameValue = { name: string; value: number }
 const dataSource = ref<'mock' | 'holo' | null>(null)
+type CrmData = {
+  source: 'holo' | 'local'; members: Record<string, number>; member_new_trend: HoloTrend[]; member_rank: HoloNameValue[]
+  reach: { name: string; orders: number; customers: number; sales: number }[]; reach_trend: Record<string, HoloTrend[]>
+  campaigns: Record<string, unknown>[]; campaign_types: HoloNameValue[]
+}
+const crm = reactive<CrmData>({ source: 'local', members: {}, member_new_trend: [], member_rank: [], reach: [], reach_trend: {}, campaigns: [], campaign_types: [] })
 const holo = reactive<{ today: Record<string, number>; yesterday: Record<string, number>; trend: HoloTrend[]; channels: HoloChannel[]; categories: HoloNameValue[]; regions: HoloNameValue[]; promotions: HoloNameValue[]; coupon: { batches: number; orders: number; amount: number } }>({
   today: {}, yesterday: {}, trend: [], channels: [], categories: [], regions: [], promotions: [], coupon: { batches: 0, orders: 0, amount: 0 }
 })
@@ -427,6 +479,50 @@ const promoOption = computed<EChartsOption>(() => ({
   tooltip: { trigger: 'item' },
   legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: CHART.text } },
   series: [{ type: 'pie', radius: ['40%', '70%'], center: ['40%', '50%'], data: holo.promotions, label: { show: false } }]
+}))
+
+const loadCrm = async () => {
+  try {
+    const r = await axios.get('/api/digital-marketing/holo/crm', { params: { days: 30 } })
+    Object.assign(crm, r.data)
+  } catch (e) {
+    console.warn('CRM 营销数据不可用', e)
+  }
+}
+const memberTrendOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'axis' }, grid: { left: 60, right: 20, top: 20, bottom: 30 },
+  xAxis: { type: 'category', data: crm.member_new_trend.map((t) => t.date.slice(5)), ...axisText },
+  yAxis: { ...valueAxis },
+  series: [{ name: '新注册', type: 'bar', data: crm.member_new_trend.map((t) => t.new_customers), itemStyle: { color: THEME.primary } }]
+}))
+const memberRankOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'item' }, legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: CHART.text } },
+  series: [{ type: 'pie', radius: ['40%', '70%'], center: ['40%', '50%'], data: crm.member_rank, label: { show: false } }]
+}))
+const reachDays = computed(() => {
+  const all = Object.values(crm.reach_trend).flat().map((t) => t.date)
+  return [...new Set(all)].sort()
+})
+const reachTrendOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'axis' }, legend: { top: 0, type: 'scroll', textStyle: { color: CHART.text } },
+  grid: { left: 60, right: 20, top: 40, bottom: 30 },
+  xAxis: { type: 'category', data: reachDays.value.map((d) => d.slice(5)), ...axisText },
+  yAxis: { ...valueAxis },
+  series: crm.reach.map((ch, i) => ({
+    name: ch.name, type: 'line', smooth: true,
+    data: reachDays.value.map((d) => crm.reach_trend[ch.name]?.find((t) => t.date === d)?.orders ?? 0),
+    itemStyle: { color: [THEME.primary, THEME.success, THEME.warning, THEME.purple, THEME.info, THEME.danger][i % 6] }
+  }))
+}))
+const campaignTypeOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'item' }, legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: CHART.text } },
+  series: [{ type: 'pie', radius: ['40%', '70%'], center: ['40%', '50%'], data: crm.campaign_types, label: { show: false } }]
+}))
+const reachBarOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'axis' }, grid: { left: 90, right: 60, top: 10, bottom: 20 },
+  xAxis: { ...valueAxis },
+  yAxis: { type: 'category', data: crm.reach.map((r) => r.name).reverse(), ...axisText },
+  series: [{ type: 'bar', data: crm.reach.map((r) => r.orders).reverse(), itemStyle: { color: THEME.info }, barWidth: 16, label: { show: true, position: 'right' } }]
 }))
 
 const loadAnalytics = async () => {
@@ -650,6 +746,7 @@ onMounted(() => {
   loadMembers()
   loadCampaigns()
   loadAnalytics()
+  loadCrm()
 })
 </script>
 

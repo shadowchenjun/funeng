@@ -414,6 +414,9 @@ def monitor_module_stats(warehouse_id: Optional[int]) -> tuple[list[dict[str, An
             WHERE is_delete = 0{_alert_filter(p, warehouse_id)}
             GROUP BY class_code, class_name, module_code, module_name, monitor_item_code, monitor_item_name, risk_level
         """, p)
+        for r in rows:  # BI 抽取的 class_name 多为空：按 模块 → 监控项 兜底归类，避免全部落到"未知"
+            r["class_name"] = r["class_name"] or r["module_name"] or r["monitor_item_name"] or "其他"
+            r["class_code"] = r["class_code"] or r["module_code"] or r["monitor_item_code"] or "OTHER"
         return rows, "holo"
     except Exception as exc:  # noqa: BLE001
         _fallback("monitor_module_stats", exc)

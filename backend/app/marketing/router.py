@@ -146,3 +146,99 @@ def overview(days: int = Query(default=30, ge=7, le=90)) -> MarketingOverview:
         )
     finally:
         conn.close()
+
+
+# ====================== CRM：会员 / 触达 / 营销活动（MaxCompute 外部表） ======================
+# 分区表 ds 为文本 'YYYY-MM-DD'，必须用字面量过滤以触发分区裁剪（单次扫描 ≤512 个分区）
+def _ds(days: int) -> str:
+    return (date.today() - timedelta(days=days)).isoformat()
+
+
+def _safe(conn: Connection, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    """单表查询失败（无权限/分区超限）不拖垮整个接口，返回空并记日志。"""
+    import logging
+    try:
+        return _rows(conn, sql, params)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("marketing crm query failed: %s | %s", sql[:80].replace("\n", " "), str(exc)[:160])
+        return []
+
+
+class CrmOverview(BaseModel):
+    source: Literal["holo", "local"]
+    members: dict[str, Any] = Field(default_factory=dict)
+    member_new_trend: list[TrendPoint] = Field(default_factory=list)
+    member_rank: list[NameValue] = Field(default_factory=list)
+    reach: list[ChannelStat] = Field(default_factory=list)
+    reach_trend: dict[str, list[TrendPoint]] = Field(default_factory=dict)
+    campaigns: list[dict[str, Any]] = Field(default_factory=list)
+    campaign_types: list[NameValue] = Field(default_factory=list)
+
+
+@router.get("/crm", response_model=CrmOverview, operation_id="marketing_holo_crm")
+def crm_overview(days: int = Query(default=30, ge=7, le=90)) -> CrmOverview:
+    """会员分析 + 触达分析（电话/企微/短信/推送/优惠券）+ 营销活动列表（数据源 MaxCompute 外部表）"""
+    conn = _conn()
+    if conn is None:
+        return CrmOverview(source="local")
+    ds = _ds(days)
+    try:
+        m = _rows(conn, f"""
+            SELECT COUNT(*) AS total,
+                   COUNT(*) FILTER (WHERE status = 0) AS active,
+                   COUNT(*) FILTER (WHERE register_time >= :ds) AS new_cnt,
+                   COUNT(*) FILTER (WHERE last_login_time >= :ds) AS active_30d,
+                   COUNT(*) FILTER (WHERE gender = 2) AS female, COUNT(*) FILTER (WHERE gender = 1) AS male
+            FROM public."dim_customer_f"
+        """, {"ds": ds})
+        mc = m[0] if m else {}
+        members = {"total": int(mc.get("total") or 0), "active": int(mc.get("active") or 0), "new_30d": int(mc.get("new_cnt") or 0),
+                   "active_30d": int(mc.get("active_30d") or 0), "female": int(mc.get("female") or 0), "male": int(mc.get("male") or 0)}
+        new_trend = [TrendPoint(date=r["d"], new_customers=int(r["n"])) for r in _safe(conn, f"""
+            SELECT register_time::date AS d, COUNT(*) AS n FROM public."dim_customer_f"
+            WHERE register_time >= :ds GROUP BY 1 ORDER BY 1
+        """, {"ds": ds})]
+        rank = [NameValue(name=f"等级{r['r']}", value=int(r["n"])) for r in _safe(conn, """
+            SELECT customer_rank AS r, COUNT(*) AS n FROM public."dim_customer_f" GROUP BY 1 ORDER BY 2 DESC LIMIT 6
+        """, {})]
+
+        channels = [
+            ("电话外呼", "dwd_crm_marketing_call_his_i", "createtime", None),
+            ("电话回访", "dwd_crm_marketing_call_return_his_d", "createtime", None),
+            ("企微触达", "dwd_crm_marketing_mtxweixin_his_i", "createtime", None),
+            ("短信发送", "dwd_crm_marketing_sms_his_backup_i", "createdate", "arrivalstatus"),
+            ("App推送", "crm_crm_send_push_his", "createdate", None),
+            ("优惠券发放", "dwd_crm_marketing_coupon_his", "createdate", "couponquantity"),
+        ]
+        reach, trend = [], {}
+        for name, tbl, tcol, extra in channels:
+            cnt = _safe(conn, f'SELECT COUNT(*) AS c FROM public."{tbl}" WHERE ds >= :ds', {"ds": ds})
+            row = {"name": name, "orders": int(cnt[0]["c"]) if cnt else 0}
+            if extra == "couponquantity":
+                q = _safe(conn, f'SELECT COALESCE(SUM({extra}), 0) AS s FROM public."{tbl}" WHERE ds >= :ds', {"ds": ds})
+                row["sales"] = _num(q[0]["s"]) if q else 0.0
+            if extra == "arrivalstatus":
+                q = _safe(conn, f"""SELECT COUNT(*) FILTER (WHERE {extra} = 1) AS ok, COUNT(*) AS c FROM public."{tbl}" WHERE ds >= :ds""", {"ds": ds})
+                row["customers"] = int(q[0]["ok"]) if q else 0  # 达成数
+            reach.append(ChannelStat(**row))
+            trend[name] = [TrendPoint(date=r["d"], orders=int(r["n"])) for r in _safe(conn, f"""
+                SELECT {tcol}::date AS d, COUNT(*) AS n FROM public."{tbl}" WHERE ds >= :ds GROUP BY 1 ORDER BY 1
+            """, {"ds": ds})]
+
+        camps = _safe(conn, f"""
+            SELECT sysno, title, marketingtype, marketingstatus, datastatus, customercount, pushcount, weixincount,
+                   phonecount, totalso, createusername, createdate
+            FROM public."dwd_crm_marketing_master_i" WHERE isdelete = 0 AND createdate >= :ds
+            ORDER BY createdate DESC LIMIT 50  -- 该表 ds 恒为 1990-01-01（非分区），按 createdate 过滤
+        """, {"ds": ds})
+        for c in camps:
+            c["createdate"] = c["createdate"].strftime("%Y-%m-%d %H:%M") if c["createdate"] else None
+            c["totalso"] = _num(c["totalso"])
+        ctypes = [NameValue(name=r["t"] or "未知", value=int(r["n"])) for r in _safe(conn, """
+            SELECT marketingtype AS t, COUNT(*) AS n FROM public."dwd_crm_marketing_master_i"
+            WHERE isdelete = 0 AND createdate >= :ds GROUP BY 1 ORDER BY 2 DESC LIMIT 8
+        """, {"ds": ds})]
+        return CrmOverview(source="holo", members=members, member_new_trend=new_trend, member_rank=rank,
+                           reach=reach, reach_trend=trend, campaigns=camps, campaign_types=ctypes)
+    finally:
+        conn.close()
