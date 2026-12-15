@@ -116,3 +116,36 @@ def holo_health() -> dict:
     except Exception as exc:  # noqa: BLE001
         result["error"] = f"体检查询失败: {exc.__class__.__name__}"
     return result
+
+
+# ---------- 启动预热：服务起来时后台填满缓存，用户请求始终命中缓存 ----------
+def start_holo_warmup() -> None:
+    """在后台线程预热 Holo 聚合查询（默认无筛选参数）。测试环境与未配置 Holo 时跳过。"""
+    import os
+    import threading
+
+    if not HOLO_DATABASE_URL or os.getenv("HOLO_WARMUP", "1") != "1" or "PYTEST_CURRENT_TEST" in os.environ:
+        return
+
+    def _warm() -> None:
+        try:
+            if get_holo_engine() is None:
+                return
+            from app.coldchain import service as cc
+            from app.marketing import router as mk
+
+            for fn in (cc.kpi_summary, cc.pick_seed_wave_progress, cc.process_overview, cc.monitor_summary):
+                try:
+                    fn(None, None, None) if fn is cc.kpi_summary else fn(None) if fn is not cc.pick_seed_wave_progress else fn(None, None, None, None)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("warmup %s failed: %s", fn.__name__, exc)
+            for fn in (mk._overview_cached, mk._crm_cached):
+                try:
+                    fn(30)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("warmup %s failed: %s", fn.__name__, exc)
+            logger.info("holo warmup done")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("holo warmup aborted: %s", exc)
+
+    threading.Thread(target=_warm, name="holo-warmup", daemon=True).start()

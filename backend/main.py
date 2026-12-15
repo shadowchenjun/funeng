@@ -9,6 +9,7 @@ from app.api import auth, products, categories, dashboard, public, industry_dash
 from app.api import smart_agriculture, digital_marketing, cold_chain, supply_chain_finance, upload, users
 from app.coldchain.router import router as coldchain_dashboard_router
 from app.marketing.router import router as marketing_holo_router
+from app.holo import start_holo_warmup
 from app.api.admin import router as admin_router
 from app.api.analytics_platform import router as analytics_platform_router  # Sprint 2 性能优化
 from app.models import base, admin
@@ -232,3 +233,9 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
+
+@app.on_event("startup")
+def _holo_warmup_on_startup() -> None:
+    """Hologres 聚合查询后台预热（命中缓存后接口 <1ms；可设 HOLO_WARMUP=0 关闭）。"""
+    start_holo_warmup()

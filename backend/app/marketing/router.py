@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from app.holo import get_holo_engine
+from app.cache_holo import cached_holo
 
 SALES = 'public."ads_sales_analyze_products_detail"'
 PROMO = 'public."dwd_benlai_newpromotions_sohits_f"'
@@ -99,6 +100,11 @@ def _day_summary(conn: Connection, d: date) -> dict[str, Any]:
 
 @router.get("/overview", response_model=MarketingOverview, operation_id="marketing_holo_overview")
 def overview(days: int = Query(default=30, ge=7, le=90)) -> MarketingOverview:
+    return _overview_cached(days)
+
+
+@cached_holo()
+def _overview_cached(days: int) -> MarketingOverview:
     """数字营销概览：今日/昨日、近 N 天趋势、渠道、品类、地区、促销命中、优惠券（数据源 Hologres）"""
     conn = _conn()
     if conn is None:
@@ -177,6 +183,11 @@ class CrmOverview(BaseModel):
 
 @router.get("/crm", response_model=CrmOverview, operation_id="marketing_holo_crm")
 def crm_overview(days: int = Query(default=30, ge=7, le=90)) -> CrmOverview:
+    return _crm_cached(days)
+
+
+@cached_holo()
+def _crm_cached(days: int) -> CrmOverview:
     """会员分析 + 触达分析（电话/企微/短信/推送/优惠券）+ 营销活动列表（数据源 MaxCompute 外部表）"""
     conn = _conn()
     if conn is None:

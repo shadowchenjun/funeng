@@ -12,6 +12,7 @@ from sqlalchemy.engine import Connection
 
 from app.coldchain import mock
 from app.holo import HOLO_SCHEMA, get_holo_engine
+from app.cache_holo import cached_holo
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ def _fallback(name: str, exc: Exception) -> None:
 
 
 # ---------- 维度 ----------
+@cached_holo(ttl=86400)
 def warehouses() -> list[dict[str, Any]]:
     conn = _holo()
     if conn is None:
@@ -63,6 +65,7 @@ def warehouses() -> list[dict[str, Any]]:
         conn.close()
 
 
+@cached_holo(ttl=86400)
 def owners(warehouse_id: Optional[int] = None) -> list[dict[str, Any]]:
     """货主下拉：仅启用(state=1)；指定仓库时只返回该仓库近 30 天有发运单的货主（wmsx 货主按仓库授权，契约无授权关系表，以业务数据反推）。"""
     conn = _holo()
@@ -84,6 +87,7 @@ def owners(warehouse_id: Optional[int] = None) -> list[dict[str, Any]]:
         conn.close()
 
 
+@cached_holo(ttl=86400)
 def channels() -> list[dict[str, Any]]:
     conn = _holo()
     if conn is None:
@@ -112,6 +116,7 @@ def _so_filter(params: dict[str, Any], warehouse_id: Optional[int], owner_id: Op
     return sql
 
 
+@cached_holo()
 def kpi_summary(warehouse_id: Optional[int], owner_id: Optional[int], biz_date: Optional[date]) -> tuple[dict[str, Any], str]:
     conn = _holo()
     if conn is None:
@@ -189,6 +194,7 @@ def _stage_map(rows: list[dict[str, Any]], states: tuple[int, ...]) -> dict[str,
     return out
 
 
+@cached_holo()
 def pick_seed_wave_progress(warehouse_id: Optional[int], owner_id: Optional[int], date_from: Optional[date], date_to: Optional[date]) -> tuple[dict[str, Any], str]:
     """波次进度，口径 = wmsx PickSeedValidateMonitorFacade.classifySoToWaveProgressStages：
     pickPending: ORIGIN/PARTALLOT/ALLOTED；pickWorking: PARTPICK；pickDone: PICKED（同时计入 seedPending）；
@@ -247,6 +253,7 @@ def pick_seed_wave_progress(warehouse_id: Optional[int], owner_id: Optional[int]
         conn.close()
 
 
+@cached_holo()
 def pick_seed_task_progress(warehouse_id: Optional[int], owner_id: Optional[int], date_from: Optional[date], date_to: Optional[date]) -> tuple[dict[str, Any], str]:
     """任务进度，口径 = wmsx taskProgress：今日发运单关联的拣货(3)/播种(4)任务，按任务状态 10初始/20作业中/30完成 分桶。"""
     date_from, date_to = date_from or date.today(), date_to or date_from or date.today()
@@ -284,6 +291,7 @@ def pick_seed_task_progress(warehouse_id: Optional[int], owner_id: Optional[int]
         conn.close()
 
 
+@cached_holo()
 def pick_seed_exception_monitor(warehouse_id: Optional[int], owner_id: Optional[int], date_from: Optional[date], date_to: Optional[date]) -> tuple[dict[str, Any], str]:
     conn = _holo()
     if conn is None:
@@ -316,6 +324,7 @@ def pick_seed_exception_monitor(warehouse_id: Optional[int], owner_id: Optional[
         conn.close()
 
 
+@cached_holo()
 def pick_seed_reverse_pick_pool(warehouse_id: Optional[int], owner_id: Optional[int], date_from: Optional[date], date_to: Optional[date]) -> tuple[dict[str, Any], str]:
     conn = _holo()
     if conn is None:
@@ -367,6 +376,7 @@ def process_task_stats(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]
         conn.close()
 
 
+@cached_holo()
 def process_overview(warehouse_id: Optional[int]) -> tuple[dict[str, Any], str]:
     data = mock.process_overview(warehouse_id)
     stats, source = process_task_stats(warehouse_id)
@@ -383,6 +393,7 @@ def _alert_filter(p: dict[str, Any], warehouse_id: Optional[int]) -> str:
     return " AND warehouse_id = :w"
 
 
+@cached_holo()
 def monitor_summary(warehouse_id: Optional[int]) -> tuple[dict[str, Any], str]:
     conn = _holo()
     if conn is None:
@@ -402,6 +413,7 @@ def monitor_summary(warehouse_id: Optional[int]) -> tuple[dict[str, Any], str]:
         conn.close()
 
 
+@cached_holo()
 def monitor_module_stats(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]], str]:
     conn = _holo()
     if conn is None:
@@ -425,6 +437,7 @@ def monitor_module_stats(warehouse_id: Optional[int]) -> tuple[list[dict[str, An
         conn.close()
 
 
+@cached_holo()
 def monitor_trend_24h(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]], str]:
     conn = _holo()
     if conn is None:
@@ -445,6 +458,7 @@ def monitor_trend_24h(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]]
         conn.close()
 
 
+@cached_holo()
 def monitor_realtime_alerts(warehouse_id: Optional[int], limit: int) -> tuple[list[dict[str, Any]], str]:
     conn = _holo()
     if conn is None:
@@ -467,6 +481,7 @@ def monitor_realtime_alerts(warehouse_id: Optional[int], limit: int) -> tuple[li
 
 
 # ---------- 仪表盘其余子接口 ----------
+@cached_holo()
 def kpi_warehouse_progress(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]], str]:
     """仓库作业进度（按业务），口径 = wmsx KpiDashboardFacade.warehouseProgress30Days 的阶段划分：
     origin=ORIGIN(0)；allottedNoWave=ALLOTED(19) 且无波次；waveCreated=ALLOTED 且有波次；
@@ -537,18 +552,21 @@ def _kpi_task_rows(warehouse_id: Optional[int], owner_id: Optional[int], start: 
         conn.close()
 
 
+@cached_holo()
 def kpi_ship_operate_duration_24h(warehouse_id: Optional[int], owner_id: Optional[int] = None) -> tuple[list[dict[str, Any]], str]:
     start, end = _today_range()
     rows, source = _kpi_task_rows(warehouse_id, owner_id, start, end, (3, 4))
     return (rows, "holo") if source == "holo" else (mock.kpi_ship_operate_duration_24h(warehouse_id), "mock")
 
 
+@cached_holo()
 def kpi_picker_top5_24h(warehouse_id: Optional[int], owner_id: Optional[int] = None) -> tuple[list[dict[str, Any]], str]:
     start, end = _today_range()
     rows, source = _kpi_task_rows(warehouse_id, owner_id, start, end, (3, 4))
     return (rows, "holo") if source == "holo" else (mock.kpi_picker_top5_24h(warehouse_id), "mock")
 
 
+@cached_holo()
 def kpi_oms_gap(warehouse_id: Optional[int]) -> tuple[dict[str, Any], str]:
     """OMS 缺口 Top10 / 未下传数（DWS 表，BI 尚未灌数时返回 0）。
     注：契约 DWS 未单列 selectNotDownCount，暂以 pending_order_count 代替，待 BI 补列。"""
@@ -644,6 +662,7 @@ def process_overview(warehouse_id: Optional[int]) -> tuple[dict[str, Any], str]:
 
 
 # ---------- 库位热力图 ----------
+@cached_holo()
 def location_regions(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]], str]:
     conn = _holo()
     if conn is None:
@@ -662,6 +681,7 @@ def location_regions(warehouse_id: Optional[int]) -> tuple[list[dict[str, Any]],
         conn.close()
 
 
+@cached_holo()
 def location_areas(region_id: int) -> tuple[list[dict[str, Any]], str]:
     conn = _holo()
     if conn is None:
@@ -679,6 +699,7 @@ def location_areas(region_id: int) -> tuple[list[dict[str, Any]], str]:
         conn.close()
 
 
+@cached_holo()
 def location_cells(area_id: int) -> tuple[list[dict[str, Any]], str]:
     conn = _holo()
     if conn is None:
@@ -697,6 +718,7 @@ def location_cells(area_id: int) -> tuple[list[dict[str, Any]], str]:
         conn.close()
 
 
+@cached_holo()
 def location_heat(area_id: int) -> tuple[list[dict[str, Any]], str]:
     """热力值：最新快照库存量 + 拣货频次合计（按库位）。"""
     conn = _holo()

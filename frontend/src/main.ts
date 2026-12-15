@@ -9,6 +9,9 @@ import './styles/element-theme.css'
 import './assets/responsive.css'
 
 // 业务接口均需登录：统一附带 token，token 失效时清理并跳转登录页
+// Holo 聚合查询首次可能较慢（预热后命中缓存），统一 60s 超时
+axios.defaults.timeout = 60000
+
 axios.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
   if (token && !config.headers.Authorization) {
