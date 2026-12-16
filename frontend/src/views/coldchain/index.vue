@@ -4,16 +4,17 @@
 
     <ModuleNav v-model="activeTab" :groups="navGroups" aria-label="冷链看板导航" />
 
-    <KpiCorePanel v-show="activeTab === 'kpi'" />
-    <LocationHeatmapPanel v-show="activeTab === 'heatmap'" />
-    <MonitorKanbanPanel v-show="activeTab === 'monitor'" />
-    <PickSeedValidatePanel v-show="activeTab === 'pick-seed'" />
-    <ProcessWorkPanel v-show="activeTab === 'process'" />
+    <!-- 懒挂载：首次切到某 Tab 才发起该 Tab 的查询，首屏只加载当前 Tab -->
+    <KpiCorePanel v-if="visited.has('kpi')" v-show="activeTab === 'kpi'" />
+    <LocationHeatmapPanel v-if="visited.has('heatmap')" v-show="activeTab === 'heatmap'" />
+    <MonitorKanbanPanel v-if="visited.has('monitor')" v-show="activeTab === 'monitor'" />
+    <PickSeedValidatePanel v-if="visited.has('pick-seed')" v-show="activeTab === 'pick-seed'" />
+    <ProcessWorkPanel v-if="visited.has('process')" v-show="activeTab === 'process'" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { DataBoard, Grid, Monitor, Scissor, Share } from '@element-plus/icons-vue'
 import type { ModuleNavGroup } from '@/components/ui/ModuleNav.vue'
@@ -47,4 +48,8 @@ const activeTab = computed<Tab>({
   get: () => (TABS.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'kpi'),
   set: (tab) => { void router.replace({ query: { ...route.query, tab } }) }
 })
+
+// 记录已访问过的 Tab（懒挂载用：首次切到才加载该 Tab 数据）
+const visited = reactive(new Set<Tab>())
+watch(activeTab, (tab) => { visited.add(tab) }, { immediate: true })
 </script>

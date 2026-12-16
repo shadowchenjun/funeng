@@ -13,6 +13,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 from app.coldchain import service
+from app.cache_holo import clear_holo_cache
 from app.holo import holo_health
 from app.coldchain.schemas import (
     DimItem,
@@ -61,9 +62,14 @@ def _with_source(data: dict, source: str) -> dict:
 
 # ---------- 数据源体检 ----------
 @router.get("/health", operation_id="coldchain_health")
-def health() -> dict:
-    """Hologres 连接与契约表体检：表是否存在、契约字段是否缺失（不含凭证）"""
-    return holo_health()
+def health(refresh: int = Query(default=0)) -> dict:
+    """Hologres 连接与契约表体检：表是否存在、契约字段是否缺失（不含凭证）。
+    refresh=1 时同时清空 Holo 查询缓存（运维强制刷新用）。"""
+    cleared = clear_holo_cache() if refresh else None
+    result = holo_health()
+    if cleared is not None:
+        result["cache_cleared"] = cleared
+    return result
 
 
 # ---------- 维度（筛选项由 Holo 维度表反向提供） ----------

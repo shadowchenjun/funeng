@@ -28,11 +28,22 @@ def cached_holo(ttl: int | None = None) -> Callable:
             if hit and hit[0] > time.time():
                 return hit[1]
             value = fn(*args, **kwargs)
-            if value is not None:
+            # Holo 已配置却回退到 mock（启动期瞬时失败）→ 不缓存，下次请求重试真实查询
+            if value is not None and not _is_fallback(value):
                 _cache[key] = (time.time() + ttl, value)
             return value
         return wrapper
     return deco
+
+
+def _is_fallback(value: Any) -> bool:
+    """service 层回退形态：(data, "mock") 或 {"source": "mock"}；Holo 未配置时允许缓存 mock。"""
+    from app.config import HOLO_DATABASE_URL
+    if not HOLO_DATABASE_URL:
+        return False
+    if isinstance(value, tuple) and len(value) == 2 and value[1] == "mock":
+        return True
+    return isinstance(value, dict) and value.get("source") == "mock"
 
 
 def clear_holo_cache() -> int:

@@ -41,7 +41,7 @@
           </div>
         </div>
       </div>
-      <EmptyState v-if="!cells.length" title="暂无库位" description="请先选择仓库与库区，查看库位热力" />
+      <EmptyState v-if="!cells.length" :title="regions.length ? '暂无库位' : '当前仓库无库位主数据'" :description="regions.length ? '请先选择库区与库房区域' : '请选择有库位数据的仓库，例如：本来生活-广州仓、本来生活-北京仓、上海仓'" />
     </SectionCard>
   </div>
 </template>
@@ -89,6 +89,9 @@ const cellsOf = (aisle: string) => cells.value.filter(c => (c.aisle ?? '') === a
 async function onSearch() {
   try {
     regions.value = await coldchainApi.location.regions(filter.value.warehouse_id)
+    if (!regions.value.length && filter.value.warehouse_id != null) {
+      ElMessage.info('该仓库没有库位主数据，请选择有库位的仓库（如 本来生活-广州仓 / 本来生活-北京仓 / 上海仓）')
+    }
     regionId.value = regions.value[0]?.id ?? null
     await loadAreas()
   } catch (e) {

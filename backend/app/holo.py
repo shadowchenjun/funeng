@@ -5,6 +5,7 @@ Hologres 只读引擎（BI 抽数契约数据源）。
 未配置时 get_holo_engine() 返回 None，调用方回退 mock。
 """
 import logging
+from typing import Any
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
@@ -119,8 +120,38 @@ def holo_health() -> dict:
 
 
 # ---------- 启动预热：服务起来时后台填满缓存，用户请求始终命中缓存 ----------
+def _warm_once() -> None:
+    from app.coldchain import service as cc
+    from app.marketing import router as mk
+
+    jobs = [
+        (cc.kpi_summary, (None, None, None)), (cc.kpi_warehouse_progress, (None,)),
+        (cc.kpi_ship_operate_duration_24h, (None, None)), (cc.kpi_picker_top5_24h, (None, None)),
+        (cc.kpi_oms_gap, (None,)),
+        (cc.pick_seed_wave_progress, (None, None, None, None)), (cc.pick_seed_task_progress, (None, None, None, None)),
+        (cc.pick_seed_exception_monitor, (None, None, None, None)), (cc.pick_seed_reverse_pick_pool, (None, None, None, None)),
+        (cc.process_overview, (None,)), (cc.monitor_summary, (None,)), (cc.monitor_module_stats, (None,)),
+        (cc.monitor_trend_24h, (None,)), (cc.monitor_realtime_alerts, (None, 20)),
+        (cc.location_regions, (None,)), (cc.location_areas, (69,)), (cc.location_cells, (121,)), (cc.location_heat, (121,)),
+        (mk._overview_cached, (30,)), (mk._crm_cached, (30,)),
+    ]
+    for fn, args in jobs:
+        for attempt in (1, 2):
+            try:
+                r = fn(*args)
+                if not _is_mock(r):
+                    break
+                logger.warning("warmup %s attempt %s fell back to mock", fn.__name__, attempt)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("warmup %s attempt %s failed: %s", fn.__name__, attempt, str(exc)[:160])
+
+
+def _is_mock(r: Any) -> bool:
+    return (isinstance(r, tuple) and len(r) == 2 and r[1] == "mock") or (isinstance(r, dict) and r.get("source") == "mock")
+
+
 def start_holo_warmup() -> None:
-    """在后台线程预热 Holo 聚合查询（默认无筛选参数）。测试环境与未配置 Holo 时跳过。"""
+    """服务启动后延迟 3s 在后台预热页面默认查询（可设 HOLO_WARMUP=0 关闭；测试环境跳过）。"""
     import os
     import threading
 
@@ -128,22 +159,13 @@ def start_holo_warmup() -> None:
         return
 
     def _warm() -> None:
+        import time
+        time.sleep(3)
         try:
             if get_holo_engine() is None:
+                logger.warning("holo warmup skipped: engine unavailable")
                 return
-            from app.coldchain import service as cc
-            from app.marketing import router as mk
-
-            for fn in (cc.kpi_summary, cc.pick_seed_wave_progress, cc.process_overview, cc.monitor_summary):
-                try:
-                    fn(None, None, None) if fn is cc.kpi_summary else fn(None) if fn is not cc.pick_seed_wave_progress else fn(None, None, None, None)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("warmup %s failed: %s", fn.__name__, exc)
-            for fn in (mk._overview_cached, mk._crm_cached):
-                try:
-                    fn(30)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("warmup %s failed: %s", fn.__name__, exc)
+            _warm_once()
             logger.info("holo warmup done")
         except Exception as exc:  # noqa: BLE001
             logger.warning("holo warmup aborted: %s", exc)
