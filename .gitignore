@@ -58,3 +58,8 @@ backend/exports/
 
 # Supabase CLI 本地临时目录
 supabase/.temp/
+
+# CodeOPC 本地运行时目录（不入库）
+.codeopc/
+.agent_context/
+attachments/
