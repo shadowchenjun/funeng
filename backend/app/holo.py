@@ -5,6 +5,7 @@ Hologres 只读引擎（BI 抽数契约数据源）。
 未配置时 get_holo_engine() 返回 None，调用方回退 mock。
 """
 import logging
+import time
 from typing import Any
 
 from sqlalchemy import create_engine, text
@@ -21,16 +22,21 @@ logger = logging.getLogger(__name__)
 
 _holo_engine = None
 _holo_checked = False
+_holo_failed_at = 0.0
+_RETRY_SECONDS = 30.0
 
 
 def get_holo_engine():
-    """返回 Hologres 只读 engine；未配置或不可达时返回 None（结果缓存，避免每次请求重连探测）。"""
-    global _holo_engine, _holo_checked
+    """返回 Hologres 只读 engine。
+    成功后缓存；探测失败则 30s 后允许重试（容器刚启动时首次连接常失败，不能永久回退 mock）。"""
+    global _holo_engine, _holo_checked, _holo_failed_at
     if _holo_checked:
-        return _holo_engine
-    _holo_checked = True
+        if _holo_engine is not None or (time.time() - _holo_failed_at) < _RETRY_SECONDS:
+            return _holo_engine
+        _holo_checked = False  # 超过冷却期，重试
     if not HOLO_DATABASE_URL:
         return None
+    _holo_checked = True
     url = HOLO_DATABASE_URL
     for scheme in ("postgres://", "postgresql://"):
         if url.startswith(scheme):
@@ -47,16 +53,18 @@ def get_holo_engine():
         _holo_engine = engine
         logger.info("Hologres 数据源已连接")
     except Exception as exc:  # noqa: BLE001 - 启动期探测失败不应阻塞服务
-        logger.warning("Hologres 数据源不可用，冷链看板回退 mock: %s", exc)
+        logger.warning("Hologres 数据源暂不可用，%ss 后重试: %s", int(_RETRY_SECONDS), exc)
         _holo_engine = None
+        _holo_failed_at = time.time()
     return _holo_engine
 
 
 def reset_holo_engine() -> None:
     """测试用：清空缓存的 engine 探测结果。"""
-    global _holo_engine, _holo_checked
+    global _holo_engine, _holo_checked, _holo_failed_at
     _holo_engine = None
     _holo_checked = False
+    _holo_failed_at = 0.0
 
 
 # ---------- 契约体检：表是否存在、契约字段是否齐全（不暴露凭证） ----------
@@ -147,7 +155,7 @@ def _warm_once() -> None:
 
 
 def _is_mock(r: Any) -> bool:
-    return (isinstance(r, tuple) and len(r) == 2 and r[1] in ("mock", "local")) or (isinstance(r, dict) and r.get("source") in ("mock", "local"))
+    return (isinstance(r, tuple) and len(r) == 2 and r[1] in ("mock", "local")) or getattr(r, "source", None) in ("mock", "local")
 
 
 def start_holo_warmup() -> None:

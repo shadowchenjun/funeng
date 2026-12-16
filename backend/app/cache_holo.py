@@ -43,7 +43,8 @@ def _is_fallback(value: Any) -> bool:
         return False
     if isinstance(value, tuple) and len(value) == 2 and value[1] in ("mock", "local"):
         return True
-    return isinstance(value, dict) and value.get("source") in ("mock", "local")
+    # dict 或 Pydantic 模型（营销接口返回 MarketingOverview/CrmOverview 对象）
+    return getattr(value, "source", None) in ("mock", "local") or (isinstance(value, dict) and value.get("source") in ("mock", "local"))
 
 
 def clear_holo_cache() -> int:
