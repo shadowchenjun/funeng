@@ -58,7 +58,12 @@
 
     <!-- 会员管理 -->
     <div v-show="activeTab === 'member'">
-      <template v-if="crm.source === 'holo'">
+      <!-- CRM 聚合首次查询需数秒：加载中给骨架，失败/未就绪给提示，避免 Tab 空白无反馈 -->
+      <template v-if="crm.source !== 'holo'">
+        <SkeletonGroup v-if="crmLoading" :count="4" variant="card" height="96px" />
+        <EmptyState v-else title="会员数据加载中" description="CRM 数据首次聚合需要几秒，稍后自动刷新；若长时间无数据请联系管理员检查 Holo 连接" />
+      </template>
+      <template v-else>
         <div class="stat-grid">
           <StatCard :value="formatNumber(crm.members.total)" title="注册会员总数" :icon="User" />
           <StatCard :value="formatNumber(crm.members.active)" title="有效会员" type="success" :icon="CircleCheck" />
@@ -84,7 +89,11 @@
 
     <!-- 营销活动 -->
     <div v-show="activeTab === 'campaign'">
-      <template v-if="crm.source === 'holo'">
+      <template v-if="crm.source !== 'holo'">
+        <SkeletonGroup v-if="crmLoading" :count="3" variant="card" height="120px" />
+        <EmptyState v-else title="营销活动加载中" description="CRM 数据首次聚合需要几秒，稍后自动刷新" />
+      </template>
+      <template v-else>
         <div class="grid-2">
           <SectionCard title="近30天营销活动类型" :icon="PieChart">
             <BaseChart :option="campaignTypeOption" height="280px" />
@@ -144,6 +153,7 @@ import type { ModuleNavGroup } from '../components/ui/ModuleNav.vue'
 import axios from 'axios'
 import type { EChartsOption } from 'echarts'
 import BaseChart from '@/components/charts/BaseChart.vue'
+import SkeletonGroup from '@/components/SkeletonGroup.vue'
 import { CHART, THEME } from '@/utils/echarts'
 import { formatMoneyExact as formatMoney } from '../utils/format'
 
@@ -182,6 +192,7 @@ type HoloTrend = { date: string; sales: number; orders: number; new_customers: n
 type HoloNameValue = { name: string; value: number }
 const dataSource = ref<'mock' | 'holo' | null>(null)
 const loading = ref(false)
+const crmLoading = ref(false)
 type CrmData = {
   source: 'holo' | 'local'; members: Record<string, number>; member_new_trend: HoloTrend[]; member_rank: HoloNameValue[]
   reach: { name: string; orders: number; customers: number; sales: number }[]; reach_trend: Record<string, HoloTrend[]>
@@ -262,13 +273,26 @@ const promoOption = computed<EChartsOption>(() => ({
 }))
 
 const loadCrm = async () => {
+  crmLoading.value = true
   try {
     const r = await axios.get('/api/digital-marketing/holo/crm', { params: { days: 30 } })
     Object.assign(crm, r.data)
+    // 后端未就绪(source=local)时不缓存：5s 后自动重试，最多 6 次
+    if (r.data?.source !== 'holo' && crmRetry < 6) {
+      crmRetry += 1
+      setTimeout(() => { void loadCrm() }, 5000)
+    }
   } catch (e) {
     console.warn('CRM 营销数据不可用', e)
+    if (crmRetry < 6) {
+      crmRetry += 1
+      setTimeout(() => { void loadCrm() }, 5000)
+    }
+  } finally {
+    crmLoading.value = false
   }
 }
+let crmRetry = 0
 const memberTrendOption = computed<EChartsOption>(() => ({
   tooltip: { trigger: 'axis' }, grid: { left: 60, right: 20, top: 20, bottom: 30 },
   xAxis: { type: 'category', data: crm.member_new_trend.map((t) => t.date.slice(5)), ...axisText },
