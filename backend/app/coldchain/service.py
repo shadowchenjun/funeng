@@ -67,18 +67,29 @@ def warehouses() -> list[dict[str, Any]]:
 
 @cached_holo(ttl=86400)
 def owners(warehouse_id: Optional[int] = None) -> list[dict[str, Any]]:
-    """货主下拉：仅启用(state=1)；指定仓库时只返回该仓库近 30 天有发运单的货主（wmsx 货主按仓库授权，契约无授权关系表，以业务数据反推）。"""
+    """货主下拉：仅启用(state=1) 且近 30 天有发运业务的货主。
+    指定仓库时按仓库过滤；不指定时取全仓近 30 天有业务的货主（按业务量排序，上限 300）。
+    背景：货主主数据有 1.18 万条，全量渲染 el-select 会阻塞主线程数秒。"""
     conn = _holo()
     if conn is None:
         return mock.owners()
-    flt = " AND state = 1"
     p: dict[str, Any] = {}
+    wh_flt = " AND so.warehouse_id = :w" if warehouse_id is not None else ""
     if warehouse_id is not None:
         p["w"] = warehouse_id
-        flt += """ AND id IN (SELECT DISTINCT owner_id FROM {T('ods_wmsx.ods_doc_oub_ship_order')}
-                            WHERE warehouse_id = :w AND is_delete = 0 AND expect_work_time >= CURRENT_DATE - INTERVAL '30 day')"""
     try:
-        rows = _run(conn, f"SELECT id, owner_name AS name, owner_code AS code FROM {T('ods_wmsx.ods_bas_owner')} WHERE is_delete = 0{flt} ORDER BY name", p)
+        rows = _run(conn, f"""
+            SELECT o.id, o.owner_name AS name, o.owner_code AS code
+            FROM {T('ods_wmsx.ods_bas_owner')} o
+            JOIN (
+                SELECT so.owner_id, COUNT(*) AS cnt
+                FROM {T('ods_wmsx.ods_doc_oub_ship_order')} so
+                WHERE so.is_delete = 0 AND so.expect_work_time >= CURRENT_DATE - INTERVAL '30 day'{wh_flt}
+                GROUP BY so.owner_id
+            ) agg ON agg.owner_id = o.id
+            WHERE o.is_delete = 0 AND o.state = 1
+            ORDER BY agg.cnt DESC LIMIT 300
+        """, p)
         return rows or mock.owners()
     except Exception as exc:  # noqa: BLE001
         _fallback("owners", exc)
@@ -87,7 +98,6 @@ def owners(warehouse_id: Optional[int] = None) -> list[dict[str, Any]]:
         conn.close()
 
 
-@cached_holo(ttl=86400)
 def channels() -> list[dict[str, Any]]:
     conn = _holo()
     if conn is None:
