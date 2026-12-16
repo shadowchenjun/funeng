@@ -119,6 +119,32 @@
       </template>
     </div>
 
+    <!-- 新闻动态（静态内容，来自公众号文章） -->
+    <div v-show="activeTab === 'news'">
+      <div class="stat-grid">
+        <StatCard :value="marketingNews.length" title="文章总数" :icon="Notification" />
+        <StatCard :value="marketingNews.filter((n) => n.date.slice(0, 4) === currentYear).length" :title="`${currentYear} 年发布`" type="primary" :icon="Calendar" />
+        <StatCard :value="latestNews?.date ?? '--'" title="最近更新" type="success" :icon="Timer" />
+      </div>
+
+      <SectionCard title="行业洞察与新闻动态" :icon="Notification">
+        <template #extra>
+          <el-input v-model="newsKeyword" placeholder="搜索标题" clearable filterable style="width: 220px" :prefix-icon="Search" />
+        </template>
+        <div v-for="year in newsYears" :key="year" class="news-year">
+          <div class="news-year-title">{{ year }}<span class="news-year-count">{{ filteredNewsByYear[year].length }} 篇</span></div>
+          <div class="news-list">
+            <a v-for="n in filteredNewsByYear[year]" :key="n.url" class="news-item" :href="n.url" target="_blank" rel="noopener noreferrer">
+              <span class="news-date">{{ n.date.slice(5) }}</span>
+              <span class="news-title">{{ n.title }}</span>
+              <el-tag v-if="n.tag" size="small" effect="plain" round>{{ n.tag }}</el-tag>
+              <el-icon class="news-arrow"><ArrowRight /></el-icon>
+            </a>
+          </div>
+        </div>
+      </SectionCard>
+    </div>
+
     <!-- 营销渠道 -->
     <div v-show="activeTab === 'channel'">
       <SectionCard title="营销渠道" :icon="ChatDotRound">
@@ -145,15 +171,16 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  ChatDotRound, DataAnalysis, Message, Money, Present, ShoppingCart, TrendCharts, User, UserFilled, VideoCamera, View
+  ChatDotRound, DataAnalysis, Message, Money, Notification, Present, ShoppingCart, TrendCharts, User, UserFilled, VideoCamera, View
 } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
-import { CircleCheck, Goods, Location, Medal, PieChart, Promotion, Ticket, Tickets } from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, CircleCheck, Goods, Location, Medal, PieChart, Promotion, Search, Ticket, Tickets, Timer } from '@element-plus/icons-vue'
 import type { ModuleNavGroup } from '../components/ui/ModuleNav.vue'
 import axios from 'axios'
 import type { EChartsOption } from 'echarts'
 import BaseChart from '@/components/charts/BaseChart.vue'
 import SkeletonGroup from '@/components/SkeletonGroup.vue'
+import { marketingNews } from '@/data/marketingNews'
 import { CHART, THEME } from '@/utils/echarts'
 import { formatMoneyExact as formatMoney } from '../utils/format'
 
@@ -164,13 +191,29 @@ const navGroups: ModuleNavGroup[] = [
       { key: 'stats', label: '数据概览', icon: DataAnalysis },
       { key: 'member', label: '会员管理', icon: User },
       { key: 'campaign', label: '营销活动', icon: Present },
-      { key: 'channel', label: '营销渠道', icon: ChatDotRound }
+      { key: 'channel', label: '营销渠道', icon: ChatDotRound },
+      { key: 'news', label: '新闻动态', icon: Notification }
     ]
   }
 ]
 
 // 营销数据（来自 /analytics：今日指标及与昨日对比）
 const formatNumber = (n: number) => Number(n || 0).toLocaleString('zh-CN')
+
+// 新闻动态：静态数据按年份分组倒序，支持标题搜索
+const currentYear = String(new Date().getFullYear())
+const newsKeyword = ref('')
+const latestNews = computed(() => marketingNews[0])
+const filteredNews = computed(() =>
+  newsKeyword.value.trim() ? marketingNews.filter((n) => n.title.toLowerCase().includes(newsKeyword.value.trim().toLowerCase())) : marketingNews
+)
+const filteredNewsByYear = computed(() =>
+  filteredNews.value.reduce<Record<string, typeof marketingNews>>((acc, n) => {
+    ;(acc[n.date.slice(0, 4)] ||= []).push(n)
+    return acc
+  }, {})
+)
+const newsYears = computed(() => Object.keys(filteredNewsByYear.value).sort((a, b) => Number(b) - Number(a)))
 
 interface MarketingStat {
   title: string
@@ -444,4 +487,14 @@ onMounted(() => {
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .coupon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 960px) { .grid-2, .coupon-grid { grid-template-columns: 1fr; } }
+.news-year { margin-bottom: 18px; }
+.news-year-title { font-weight: 600; font-size: 15px; margin-bottom: 8px; color: var(--el-text-color-primary); display: flex; align-items: center; gap: 8px; }
+.news-year-count { font-size: 12px; font-weight: 400; color: var(--el-text-color-secondary); }
+.news-list { display: flex; flex-direction: column; }
+.news-item { display: flex; align-items: center; gap: 12px; padding: 11px 8px; border-bottom: 1px solid var(--el-border-color-lighter); text-decoration: none; color: var(--el-text-color-primary); transition: background 0.15s; }
+.news-item:hover { background: var(--el-fill-color-light); }
+.news-item:hover .news-title { color: var(--el-color-primary); }
+.news-date { flex: none; width: 48px; font-variant-numeric: tabular-nums; color: var(--el-text-color-secondary); font-size: 13px; }
+.news-title { flex: 1; font-size: 14px; line-height: 1.5; }
+.news-arrow { flex: none; color: var(--el-text-color-placeholder); }
 </style>
