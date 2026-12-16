@@ -103,7 +103,7 @@ def overview(days: int = Query(default=30, ge=7, le=90)) -> MarketingOverview:
     return _overview_cached(days)
 
 
-@cached_holo()
+@cached_holo()  # 概览含"今日"指标，沿用默认 TTL(HOLO_CACHE_TTL_SECONDS, 默认 1h)
 def _overview_cached(days: int) -> MarketingOverview:
     """数字营销概览：今日/昨日、近 N 天趋势、渠道、品类、地区、促销命中、优惠券（数据源 Hologres）"""
     conn = _conn()
@@ -186,7 +186,7 @@ def crm_overview(days: int = Query(default=30, ge=7, le=90)) -> CrmOverview:
     return _crm_cached(days)
 
 
-@cached_holo()
+@cached_holo(ttl=86400)  # CRM 外部表为按天分区(ds)的 T+1 数据，缓存 24h
 def _crm_cached(days: int) -> CrmOverview:
     """会员分析 + 触达分析（电话/企微/短信/推送/优惠券）+ 营销活动列表（数据源 MaxCompute 外部表）"""
     conn = _conn()
