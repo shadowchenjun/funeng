@@ -8,6 +8,7 @@ import functools
 import logging
 import os
 import time
+from typing import Any
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,11 @@ def _is_fallback(value: Any) -> bool:
         return True
     # dict 或 Pydantic 模型（营销接口返回 MarketingOverview/CrmOverview 对象）
     return getattr(value, "source", None) in ("mock", "local") or (isinstance(value, dict) and value.get("source") in ("mock", "local"))
+
+
+def cache_stats() -> dict[str, Any]:
+    """当前缓存配置与状态（health 接口输出，便于验证配置是否生效）。"""
+    return {"ttl_seconds": DEFAULT_TTL, "entries": len(_cache)}
 
 
 def clear_holo_cache() -> int:

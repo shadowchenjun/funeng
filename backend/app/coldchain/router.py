@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 from app.coldchain import service
-from app.cache_holo import clear_holo_cache
+from app.cache_holo import cache_stats, clear_holo_cache
 from app.holo import holo_health
 from app.coldchain.schemas import (
     DimItem,
@@ -67,6 +67,7 @@ def health(refresh: int = Query(default=0)) -> dict:
     refresh=1 时同时清空 Holo 查询缓存（运维强制刷新用）。"""
     cleared = clear_holo_cache() if refresh else None
     result = holo_health()
+    result["cache"] = cache_stats()  # 当前生效的缓存 TTL 与条目数，用于验证部署配置是否生效
     if cleared is not None:
         result["cache_cleared"] = cleared
     return result
