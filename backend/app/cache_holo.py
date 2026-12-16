@@ -41,9 +41,9 @@ def _is_fallback(value: Any) -> bool:
     from app.config import HOLO_DATABASE_URL
     if not HOLO_DATABASE_URL:
         return False
-    if isinstance(value, tuple) and len(value) == 2 and value[1] == "mock":
+    if isinstance(value, tuple) and len(value) == 2 and value[1] in ("mock", "local"):
         return True
-    return isinstance(value, dict) and value.get("source") == "mock"
+    return isinstance(value, dict) and value.get("source") in ("mock", "local")
 
 
 def clear_holo_cache() -> int:

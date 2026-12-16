@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container">
+  <div v-loading="loading" element-loading-text="加载营销数据…" class="page-container">
     <PageHeader title="数字营销" subtitle="数据驱动 · 精准触达 · 高效转化" />
 
     <ModuleNav v-model="activeTab" :groups="navGroups" aria-label="数字营销功能导航" />
@@ -181,6 +181,7 @@ type HoloChannel = { name: string; sales: number; orders: number; customers: num
 type HoloTrend = { date: string; sales: number; orders: number; new_customers: number; coupon_amt: number }
 type HoloNameValue = { name: string; value: number }
 const dataSource = ref<'mock' | 'holo' | null>(null)
+const loading = ref(false)
 type CrmData = {
   source: 'holo' | 'local'; members: Record<string, number>; member_new_trend: HoloTrend[]; member_rank: HoloNameValue[]
   reach: { name: string; orders: number; customers: number; sales: number }[]; reach_trend: Record<string, HoloTrend[]>
@@ -305,6 +306,7 @@ const reachBarOption = computed<EChartsOption>(() => ({
 }))
 
 const loadAnalytics = async () => {
+  loading.value = true
   // 优先 Hologres 真实数据（销售明细 + 促销命中）；不可用时回退本地演示数据
   try {
     const h = await axios.get('/api/digital-marketing/holo/overview', { params: { days: 30 } })
@@ -322,6 +324,8 @@ const loadAnalytics = async () => {
     }
   } catch (e) {
     console.warn('Hologres 营销数据不可用，回退本地数据', e)
+  } finally {
+    loading.value = false
   }
   try {
     const res = await axios.get('/api/digital-marketing/analytics')

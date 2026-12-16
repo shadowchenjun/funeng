@@ -147,7 +147,7 @@ def _warm_once() -> None:
 
 
 def _is_mock(r: Any) -> bool:
-    return (isinstance(r, tuple) and len(r) == 2 and r[1] == "mock") or (isinstance(r, dict) and r.get("source") == "mock")
+    return (isinstance(r, tuple) and len(r) == 2 and r[1] in ("mock", "local")) or (isinstance(r, dict) and r.get("source") in ("mock", "local"))
 
 
 def start_holo_warmup() -> None:
